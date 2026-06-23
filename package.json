@@ -9,9 +9,14 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@stackblitz/sdk": "^1.11.0",
+    "daisyui": "^5.5.23",
     "next": "16.2.9",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "react-markdown": "^10.1.0",
+    "react-syntax-highlighter": "^16.1.1",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
