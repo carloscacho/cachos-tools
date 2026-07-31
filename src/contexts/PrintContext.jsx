@@ -19,6 +19,7 @@ export function PrintProvider({ children }) {
   const [gabaritoName, setGabaritoName] = useState(null);
   const [printStudents, setPrintStudents] = useState([]);
   const [printFolders, setPrintFolders] = useState([]);
+  const [printFolderName, setPrintFolderName] = useState('');
   const [printPlagiarism, setPrintPlagiarism] = useState([]);
   const [printAiEvaluations, setPrintAiEvaluations] = useState({});
   const [printAiPlagiarism, setPrintAiPlagiarism] = useState({});
@@ -59,6 +60,7 @@ export function PrintProvider({ children }) {
     try {
       if (!hasDirectoryPicker) return null;
       const dirHandle = await window.showDirectoryPicker();
+      setPrintFolderName(dirHandle.name);
       
       const folders = [];
       for await (const [name, handle] of dirHandle.entries()) {
@@ -83,13 +85,20 @@ export function PrintProvider({ children }) {
         setProgress({ current: i + 1, total: studentNames.length, text: `Processando: ${name}` });
 
         const images = [];
-        for (const file of studentData.files) {
-          const dataUrl = await readFileAsDataUrl(file);
-          const hash = await computeDHash(dataUrl);
-          images.push({ name: file.name, dataUrl, hash });
+        const documents = [];
+        for (const entry of studentData.files) {
+          const file = entry.file;
+          if (entry.type === 'image') {
+            const dataUrl = await readFileAsDataUrl(file);
+            const hash = await computeDHash(dataUrl);
+            images.push({ name: file.name, dataUrl, hash });
+          } else {
+            const url = URL.createObjectURL(file);
+            documents.push({ name: file.name, url, type: entry.type });
+          }
         }
 
-        students.push({ name, images });
+        students.push({ name, images, documents });
         await new Promise(r => setTimeout(r, 0));
       }
 
@@ -125,7 +134,7 @@ export function PrintProvider({ children }) {
 
   const value = {
     printMode, gabaritoType, gabaritoImages, gabaritoName,
-    printStudents, printPlagiarism, printFolders,
+    printStudents, printPlagiarism, printFolders, printFolderName,
     printAiEvaluations, printAiPlagiarism,
     selectedPrintStudent,
     isProcessing, progress,

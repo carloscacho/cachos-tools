@@ -79,7 +79,7 @@ export default function DetailModal() {
     aiEnabled, aiEvaluations, addAiEvaluation,
     plagiarismResults, students,
   } = useApp();
-  const { getGrading, setGrade, setComment } = useGrading();
+  const { getGrading, setGrade, setComment, setDupla, allowPairs } = useGrading();
 
   const [activeTab, setActiveTab] = useState('preview');
   
@@ -97,8 +97,10 @@ export default function DetailModal() {
   // Grading local state + debounce
   const [localNota, setLocalNota] = useState('');
   const [localComentario, setLocalComentario] = useState('');
+  const [localDupla, setLocalDupla] = useState('');
   const notaTimerRef = useRef(null);
   const comentarioTimerRef = useRef(null);
+  const duplaTimerRef = useRef(null);
   const notaRef = useRef(null);
   const comentarioRef = useRef(null);
 
@@ -108,6 +110,7 @@ export default function DetailModal() {
       const g = getGrading(selectedStudent.name);
       setLocalNota(g.nota !== '' ? String(g.nota) : '');
       setLocalComentario(g.comentario || '');
+      setLocalDupla(g.dupla || '');
     }
   }, [selectedStudent, getGrading]);
 
@@ -129,6 +132,14 @@ export default function DetailModal() {
       if (selectedStudent) setComment(selectedStudent.name, val);
     }, 800);
   }, [selectedStudent, setComment]);
+
+  const handleDuplaChange = useCallback((val) => {
+    setLocalDupla(val);
+    if (duplaTimerRef.current) clearTimeout(duplaTimerRef.current);
+    duplaTimerRef.current = setTimeout(() => {
+      if (selectedStudent) setDupla(selectedStudent.name, val);
+    }, 800);
+  }, [selectedStudent, setDupla]);
 
   // Synced scrolling refs
   const codeLeftRef = useRef(null);
@@ -304,32 +315,32 @@ export default function DetailModal() {
       onClick={e => { if (e.target === e.currentTarget) closeModal(); }}>
 
       {/* Prev */}
-      <button className={`btn btn-circle btn-ghost btn-lg shrink-0 ${hasPrev ? '' : 'btn-disabled opacity-20'}`}
+      <button className={`w-12 h-12 flex items-center justify-center rounded-full hover:bg-white/20 text-white transition-colors shrink-0 ${hasPrev ? '' : 'opacity-20 cursor-not-allowed pointer-events-none'}`}
         onClick={() => navigateStudent(-1)} disabled={!hasPrev} title="← Anterior">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6" /></svg>
       </button>
 
       {/* Modal */}
-      <div className="bg-base-100 border border-base-300 rounded-2xl w-full max-w-[96vw] min-h-[92vh] max-h-[92vh] flex flex-col shadow-2xl animate-[modalIn_.25s_ease]">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-[96vw] min-h-[92vh] max-h-[92vh] flex flex-col shadow-2xl animate-[modalIn_.25s_ease] overflow-hidden">
         {/* Header */}
         <div className="flex justify-between items-start p-5 pb-0 gap-4">
           <div className="flex-1 min-w-0">
-            <h2 className="text-lg font-bold">{s.name}</h2>
-            <p className="text-sm text-base-content/50">
+            <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">{s.name}</h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               {s.fileName} — Conceito {concept} • {final}%
-              <span className="text-xs text-base-content/30 ml-2">({currentIndex + 1}/{students.length})</span>
+              <span className="text-xs text-slate-400 dark:text-slate-500 ml-2">({currentIndex + 1}/{students.length})</span>
             </p>
           </div>
           {/* Grading inputs */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-4 shrink-0">
             <div className="flex flex-col gap-1">
-              <label className="text-[0.65rem] font-semibold text-base-content/50 uppercase tracking-wider">Nota (0-100)</label>
+              <label className="text-[0.65rem] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Nota (0-100)</label>
               <input
                 ref={notaRef}
                 type="number"
                 min="0"
                 max="100"
-                className="input input-sm input-bordered w-20 text-center font-bold text-base tabular-nums"
+                className="px-2 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none w-20 text-center font-bold text-base tabular-nums text-slate-800 dark:text-slate-200"
                 placeholder="—"
                 value={localNota}
                 onChange={e => handleNotaChange(e.target.value)}
@@ -342,17 +353,29 @@ export default function DetailModal() {
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-[0.65rem] font-semibold text-base-content/50 uppercase tracking-wider">Comentário</label>
+              <label className="text-[0.65rem] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Comentário</label>
               <input
                 ref={comentarioRef}
                 type="text"
-                className="input input-sm input-bordered w-56 text-sm"
+                className="px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none w-64 text-sm text-slate-800 dark:text-slate-200"
                 placeholder="Observação..."
                 value={localComentario}
                 onChange={e => handleComentarioChange(e.target.value)}
               />
             </div>
-            <button className="btn btn-sm btn-circle btn-ghost ml-1" onClick={closeModal}>✕</button>
+            {allowPairs && (
+              <div className="flex flex-col gap-1 border-l border-slate-200 dark:border-slate-800 pl-4 ml-1">
+                <label className="text-[0.65rem] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider">Dupla</label>
+                <input
+                  type="text"
+                  className="px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-sky-300 dark:border-sky-800/50 rounded-lg focus:ring-2 focus:ring-sky-500 outline-none w-40 text-sm text-slate-800 dark:text-slate-200"
+                  placeholder="Nome do parceiro..."
+                  value={localDupla}
+                  onChange={e => handleDuplaChange(e.target.value)}
+                />
+              </div>
+            )}
+            <button className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition-colors ml-2" onClick={closeModal}>✕</button>
           </div>
         </div>
 
@@ -364,32 +387,39 @@ export default function DetailModal() {
             { label: labels.dim2.label, val: dim2, color: labels.dim2.color, note: `(${labels.dim2.weight})` },
             { label: labels.dim3.label, val: dim3, color: labels.dim3.color, note: `(${labels.dim3.weight})` },
           ].map((c, i) => (
-            <div key={i} className="badge badge-lg badge-outline gap-1 text-xs font-semibold"
-              style={{ color: c.color, borderColor: `${c.color}40` }}>
+            <div key={i} className="px-3 py-1 rounded-full border text-xs font-bold flex items-center gap-1.5"
+              style={{ color: c.color, borderColor: `${c.color}40`, backgroundColor: `${c.color}10` }}>
               {c.label}: <strong>{c.val}%</strong> {c.note || ''}
             </div>
           ))}
         </div>
 
         {/* Tabs */}
-        <div role="tablist" className="tabs tabs-bordered px-5">
-          {visibleTabs.map(t => (
-            <button key={t.id} role="tab"
-              className={`tab gap-1 ${activeTab === t.id ? 'tab-active font-semibold' : ''}`}
-              onClick={() => setActiveTab(t.id)}>
-              {t.id === 'plagiarism' && countPlagiarismAlerts(plagiarismResults, s.name) > 0 && (
-                <span className="w-1.5 h-1.5 rounded-full bg-warning" />
-              )}
-              {t.label}
-            </button>
-          ))}
+        <div className="flex border-b border-slate-200 dark:border-slate-800 px-5 gap-6">
+          {visibleTabs.map(t => {
+            const isActive = activeTab === t.id;
+            return (
+              <button key={t.id} role="tab"
+                className={`py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 ${
+                  isActive 
+                    ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400 font-bold' 
+                    : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300'
+                }`}
+                onClick={() => setActiveTab(t.id)}>
+                {t.id === 'plagiarism' && countPlagiarismAlerts(plagiarismResults, s.name) > 0 && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                )}
+                {t.label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
+        <div className="flex-1 overflow-hidden min-h-0 flex flex-col bg-slate-50 dark:bg-slate-900/50">
           {/* ─── Preview tab: full document with CSS+JS ─── */}
           {activeTab === 'preview' && (
-            <div className="flex flex-1 min-h-0 bg-[#181818] border-t border-base-300">
+            <div className="flex flex-1 min-h-0 bg-[#181818] border-t border-slate-200 dark:border-slate-800">
               
               <FileExplorer 
                 gabaritoFiles={gabaritoHtmlFiles || []}
@@ -400,30 +430,30 @@ export default function DetailModal() {
               />
 
               {/* Previews */}
-              <div className="flex-1 flex min-w-0 bg-base-300 gap-px">
+              <div className="flex-1 flex min-w-0 bg-slate-300 dark:bg-slate-800 gap-px">
                 
                 {selectedGabHtml && (
-                  <div className="bg-base-100 flex flex-col flex-1 min-w-0">
-                    <div className="px-4 py-2 text-xs font-semibold text-base-content/50 bg-base-200 uppercase tracking-wider border-b border-base-300 flex justify-between">
+                  <div className="bg-white flex flex-col flex-1 min-w-0">
+                    <div className="px-4 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-900 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
                       <span>Gabarito</span>
-                      <span className="opacity-70 normal-case font-mono bg-base-300 px-2 py-0.5 rounded">{selectedGabHtml}</span>
+                      <span className="opacity-70 normal-case font-mono bg-slate-200 dark:bg-slate-800 px-2 py-0.5 rounded">{selectedGabHtml}</span>
                     </div>
                     <iframe className="flex-1 border-none bg-white w-full" srcDoc={gabaritoPreview} sandbox="allow-scripts" title="Preview gabarito" />
                   </div>
                 )}
 
                 {selectedStudHtml && (
-                  <div className="bg-base-100 flex flex-col flex-1 min-w-0">
-                    <div className="px-4 py-2 text-xs font-semibold text-base-content/50 bg-base-200 uppercase tracking-wider border-b border-base-300 flex justify-between">
+                  <div className="bg-white flex flex-col flex-1 min-w-0">
+                    <div className="px-4 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-900 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
                       <span>Aluno</span>
-                      <span className="opacity-70 normal-case font-mono bg-base-300 px-2 py-0.5 rounded">{selectedStudHtml}</span>
+                      <span className="opacity-70 normal-case font-mono bg-slate-200 dark:bg-slate-800 px-2 py-0.5 rounded">{selectedStudHtml}</span>
                     </div>
                     <iframe className="flex-1 border-none bg-white w-full" srcDoc={studentPreview} sandbox="allow-scripts" title="Preview aluno" />
                   </div>
                 )}
                 
                 {!selectedGabHtml && !selectedStudHtml && (
-                  <div className="flex-1 flex items-center justify-center text-base-content/30 italic">
+                  <div className="flex-1 flex items-center justify-center text-slate-400 dark:text-slate-500 italic bg-slate-50 dark:bg-slate-900">
                     Selecione um arquivo de visualização na barra lateral.
                   </div>
                 )}
@@ -436,7 +466,7 @@ export default function DetailModal() {
 
           {/* ─── Code tab with synced scrolling ─── */}
           {activeTab === 'code' && (
-            <div className="flex flex-1 min-h-0 bg-[#181818] border-t border-base-300">
+            <div className="flex flex-1 min-h-0 bg-[#181818] border-t border-slate-200 dark:border-slate-800">
               
               <FileExplorer 
                 gabaritoFiles={gabaritoAllFiles}
@@ -446,12 +476,12 @@ export default function DetailModal() {
                 onSelect={handleSelectCode}
               />
 
-              <div className="flex-1 flex min-w-0 bg-base-300 gap-px">
+              <div className="flex-1 flex min-w-0 bg-[#2d2d2d] gap-px">
                 {selectedGabCode && (
-                  <div className="bg-base-100 flex flex-col flex-1 min-w-0 overflow-hidden">
-                    <div className="px-4 py-2 text-xs font-semibold text-base-content/50 bg-base-200 uppercase tracking-wider border-b border-base-300 shrink-0 flex justify-between">
+                  <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-[#1e1e1e]">
+                    <div className="px-4 py-2 text-xs font-bold text-slate-300 bg-[#252526] uppercase tracking-wider border-b border-[#2d2d2d] shrink-0 flex justify-between items-center">
                       <span>Gabarito</span>
-                      <span className="opacity-70 normal-case font-mono bg-base-300 px-2 py-0.5 rounded">{selectedGabCode}</span>
+                      <span className="opacity-70 normal-case font-mono bg-[#37373d] px-2 py-0.5 rounded">{selectedGabCode}</span>
                     </div>
                     <div
                       ref={codeLeftRef}
@@ -466,10 +496,10 @@ export default function DetailModal() {
                 )}
                 
                 {selectedStudCode && (
-                  <div className="bg-base-100 flex flex-col flex-1 min-w-0 overflow-hidden">
-                    <div className="px-4 py-2 text-xs font-semibold text-base-content/50 bg-base-200 uppercase tracking-wider border-b border-base-300 shrink-0 flex justify-between">
+                  <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-[#1e1e1e]">
+                    <div className="px-4 py-2 text-xs font-bold text-slate-300 bg-[#252526] uppercase tracking-wider border-b border-[#2d2d2d] shrink-0 flex justify-between items-center">
                       <span>Aluno</span>
-                      <span className="opacity-70 normal-case font-mono bg-base-300 px-2 py-0.5 rounded">{selectedStudCode}</span>
+                      <span className="opacity-70 normal-case font-mono bg-[#37373d] px-2 py-0.5 rounded">{selectedStudCode}</span>
                     </div>
                     <div
                       ref={codeRightRef}
@@ -484,7 +514,7 @@ export default function DetailModal() {
                 )}
 
                 {!selectedGabCode && !selectedStudCode && (
-                  <div className="flex-1 flex items-center justify-center text-base-content/30 italic">
+                  <div className="flex-1 flex items-center justify-center text-slate-400 dark:text-slate-500 italic bg-slate-50 dark:bg-slate-900">
                     Selecione um arquivo de código na barra lateral.
                   </div>
                 )}
@@ -499,23 +529,23 @@ export default function DetailModal() {
           {activeTab === 'ai' && hasAI && (
             <div className="overflow-y-auto p-6">
               {aiLoading && (
-                <div className="flex flex-col items-center gap-4 py-12">
-                  <span className="loading loading-spinner loading-lg text-primary" />
-                  <p className="text-sm text-base-content/50">Analisando com Gemini IA...</p>
+                <div className="flex flex-col items-center justify-center gap-4 py-12">
+                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Analisando com Gemini IA...</p>
                 </div>
               )}
               {aiError && (
-                <div className="alert alert-error flex-col gap-2">
-                  <p className="text-sm">{aiError}</p>
-                  <button className="btn btn-sm btn-primary" onClick={handleAiEvaluate}>Tentar novamente</button>
+                <div className="p-4 bg-rose-50 dark:bg-rose-900/30 text-rose-800 dark:text-rose-300 rounded-xl flex flex-col items-center gap-3 border border-rose-200 dark:border-rose-800/50">
+                  <p className="text-sm font-semibold">{aiError}</p>
+                  <button className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold transition-colors shadow-sm" onClick={handleAiEvaluate}>Tentar novamente</button>
                 </div>
               )}
               {aiEvaluations[s.name] && (
-                <div className="bg-base-200 border border-primary/20 rounded-xl overflow-hidden">
-                  <div className="px-5 py-3 bg-primary/10 border-b border-primary/15 flex items-center gap-2 text-primary text-sm font-semibold">
+                <div className="bg-slate-50 dark:bg-slate-900 border border-indigo-200 dark:border-indigo-900/50 rounded-2xl overflow-hidden shadow-sm">
+                  <div className="px-5 py-3 bg-indigo-50 dark:bg-indigo-900/30 border-b border-indigo-100 dark:border-indigo-900/50 flex items-center gap-2 text-indigo-700 dark:text-indigo-400 text-sm font-bold">
                     🤖 Avaliação por IA — Gemini 2.5 Flash-Lite
                   </div>
-                  <div className="p-5 text-sm leading-relaxed prose prose-sm prose-invert max-w-none">
+                  <div className="p-6 text-sm leading-relaxed prose prose-sm dark:prose-invert max-w-none prose-indigo">
                     <ReactMarkdown>{aiEvaluations[s.name]}</ReactMarkdown>
                   </div>
                 </div>
@@ -526,7 +556,7 @@ export default function DetailModal() {
       </div>
 
       {/* Next */}
-      <button className={`btn btn-circle btn-ghost btn-lg shrink-0 ${hasNext ? '' : 'btn-disabled opacity-20'}`}
+      <button className={`w-12 h-12 flex items-center justify-center rounded-full hover:bg-white/20 text-white transition-colors shrink-0 ${hasNext ? '' : 'opacity-20 cursor-not-allowed pointer-events-none'}`}
         onClick={() => navigateStudent(1)} disabled={!hasNext} title="Próximo →">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6" /></svg>
       </button>
@@ -545,23 +575,27 @@ function DiffTab({ gabaritoHTML, student }) {
   const allTags = new Set([...gabSet, ...studSet]);
 
   const TagChip = ({ tag, type }) => {
-    const cls = type === 'match' ? 'badge-success badge-outline' : type === 'missing' ? 'badge-error badge-outline opacity-60' : 'badge-warning badge-outline';
-    return <span className={`badge ${cls} badge-sm font-mono`}>{`<${tag}> ×${type === 'missing' || type === 'match' ? gabCount[tag] || 0 : studCount[tag] || 0}`}</span>;
+    const cls = type === 'match' 
+      ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400' 
+      : type === 'missing' 
+      ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-900/30 dark:text-rose-400 opacity-60' 
+      : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-400';
+    return <span className={`border px-2 py-0.5 rounded text-xs font-mono font-medium ${cls}`}>{`<${tag}> ×${type === 'missing' || type === 'match' ? gabCount[tag] || 0 : studCount[tag] || 0}`}</span>;
   };
 
   return (
-    <div className="grid grid-cols-2 gap-px bg-base-300 flex-1 min-h-0" style={{ minHeight: '400px' }}>
-      <div className="bg-base-100 flex flex-col overflow-hidden">
-        <div className="px-4 py-2 text-xs font-semibold text-base-content/50 bg-base-200 uppercase tracking-wider border-b border-base-300">Gabarito — Tags</div>
-        <div className="flex-1 overflow-y-auto p-3 flex flex-wrap gap-1.5 content-start">
+    <div className="grid grid-cols-2 gap-px bg-slate-200 dark:bg-slate-800 flex-1 min-h-0 border-t border-slate-200 dark:border-slate-800" style={{ minHeight: '400px' }}>
+      <div className="bg-white dark:bg-slate-900 flex flex-col overflow-hidden">
+        <div className="px-4 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">Gabarito — Tags</div>
+        <div className="flex-1 overflow-y-auto p-4 flex flex-wrap gap-2 content-start">
           {[...allTags].filter(t => gabSet.has(t)).map(tag => (
             <TagChip key={`g-${tag}`} tag={tag} type={studSet.has(tag) ? 'match' : 'missing'} />
           ))}
         </div>
       </div>
-      <div className="bg-base-100 flex flex-col overflow-hidden">
-        <div className="px-4 py-2 text-xs font-semibold text-base-content/50 bg-base-200 uppercase tracking-wider border-b border-base-300">Aluno — Tags</div>
-        <div className="flex-1 overflow-y-auto p-3 flex flex-wrap gap-1.5 content-start">
+      <div className="bg-white dark:bg-slate-900 flex flex-col overflow-hidden">
+        <div className="px-4 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">Aluno — Tags</div>
+        <div className="flex-1 overflow-y-auto p-4 flex flex-wrap gap-2 content-start">
           {[...allTags].filter(t => studSet.has(t)).map(tag => (
             <TagChip key={`s-${tag}`} tag={tag} type={gabSet.has(tag) ? 'match' : 'extra'} />
           ))}

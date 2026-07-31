@@ -4,6 +4,8 @@ import { useMobile } from '@/contexts/MobileContext';
 import { useApp } from '@/contexts/AppContext';
 import { useToast } from '@/contexts/ToastContext';
 import { isAIAvailable } from '@/utils/geminiAI';
+import { ActionCard } from '@/components/ui/ActionCard';
+import { Card } from '@/components/ui/Card';
 
 export default function MobileUploadSection() {
   const { loadMobileStudents, mobileStudents, isProcessing, progress } = useMobile();
@@ -23,65 +25,56 @@ export default function MobileUploadSection() {
   const hasStudents = mobileStudents.length > 0;
 
   return (
-    <section className="flex flex-col gap-4">
-      {/* Upload Card */}
-      <div className={`card bg-base-200 border border-base-300 shadow-md transition-all duration-200 ${hasStudents ? 'border-success/40' : ''}`}>
-        <div className="card-body items-center text-center gap-3">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500/20 to-fuchsia-500/20 flex items-center justify-center">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-violet-400">
-              <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-              <line x1="12" y1="18" x2="12.01" y2="18" />
-            </svg>
-          </div>
-          <h2 className="card-title text-base">Projetos Mobile</h2>
-          <p className="text-sm text-base-content/60">
-            Pasta com subpastas dos alunos (React Native / Snack Expo)
-          </p>
-          <p className="text-xs text-base-content/40">
-            Estrutura: Raiz / NomeAluno / NomeProjeto / App.js, components/, ...
-          </p>
-          <button className="btn btn-sm gap-2 bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-none hover:from-violet-700 hover:to-fuchsia-700" onClick={handleFolderClick}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-            </svg>
-            Selecionar Pasta dos Alunos
-          </button>
-          {hasStudents && (
-            <div className="badge badge-success badge-outline gap-1 text-xs">
-              ✓ {mobileStudents.length} aluno(s) carregado(s)
-            </div>
-          )}
-        </div>
+    <Card>
+      <div className="w-full max-w-md mx-auto mb-6">
+        <ActionCard
+          icon="📱"
+          title="Projetos Mobile"
+          description={
+            hasStudents
+              ? `✓ ${mobileStudents.length} projeto(s) carregado(s)`
+              : "Pasta com subpastas dos alunos (React Native / Snack Expo)"
+          }
+          color="violet"
+          onClick={handleFolderClick}
+        />
       </div>
 
-      {/* AI Status */}
-      {aiEnabled && (
-        <div className={`alert ${apiKeyOk ? 'alert-success' : 'alert-warning'} text-sm py-2`}>
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            {apiKeyOk ? (
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            ) : (
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            )}
-          </svg>
-          <span>{apiKeyOk ? 'IA ativa — Análise de código React Native disponível' : 'Configure VITE_GEMINI_API_KEY no .env para avaliação com IA'}</span>
-        </div>
-      )}
-
-      {/* Progress */}
-      {isProcessing && (
-        <div className="flex flex-col gap-2">
-          <div className="flex justify-between text-xs text-base-content/60">
-            <span>{progress.text}</span>
-            <span>{progress.current} / {progress.total}</span>
+      <div className="space-y-4">
+        {/* AI Status */}
+        {aiEnabled && (
+          <div className={`p-3 text-sm rounded-lg flex items-center gap-2 border ${
+            apiKeyOk 
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800' 
+              : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800'
+          }`}>
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              {apiKeyOk ? (
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              ) : (
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              )}
+            </svg>
+            <span>{apiKeyOk ? 'IA ativa — Análise de código React Native disponível' : 'Configure VITE_GEMINI_API_KEY no .env para avaliação com IA'}</span>
           </div>
-          <progress
-            className="progress progress-secondary w-full"
-            value={progress.total ? (progress.current / progress.total) * 100 : 0}
-            max="100"
-          />
-        </div>
-      )}
-    </section>
+        )}
+
+        {/* Progress */}
+        {isProcessing && (
+          <div className="flex flex-col gap-2 mt-4">
+            <div className="flex justify-between text-xs font-medium text-slate-600 dark:text-slate-400">
+              <span>{progress.text}</span>
+              <span>{progress.current} / {progress.total}</span>
+            </div>
+            <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2">
+              <div 
+                className="bg-violet-600 h-2 rounded-full transition-all duration-300" 
+                style={{ width: `${progress.total ? (progress.current / progress.total) * 100 : 0}%` }}
+              ></div>
+            </div>
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }

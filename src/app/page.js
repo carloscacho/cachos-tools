@@ -48,6 +48,20 @@ const TOOLS = [
     stats: 'YouTube + Moodle',
     badge: 'Novo',
   },
+  {
+    href: '/vinculador-turmas',
+    title: 'Vinculador de Turmas',
+    description: 'Crie e gerencie grupos de turmas do Moodle para utilizá-los rapidamente em outras ferramentas.',
+    icon: (
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><line x1="20" y1="8" x2="20" y2="14" /><line x1="23" y1="11" x2="17" y2="11" />
+      </svg>
+    ),
+    gradient: 'from-amber-500 to-orange-600',
+    bgGlow: 'bg-amber-500/10',
+    stats: 'Agrupamento',
+    badge: 'Novo',
+  },
 ];
 
 export default function DashboardPage() {

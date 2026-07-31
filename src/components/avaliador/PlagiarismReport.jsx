@@ -127,23 +127,23 @@ export default function PlagiarismReport({ student }) {
         if (student.js || otherStudent?.js) availableTypes.push({ key: 'js', label: 'JS' });
 
         return (
-          <div key={idx} className={`card bg-base-200 border ${pair.isSuspect ? 'border-warning/30' : 'border-base-300 opacity-80'}`}>
-            <div className="card-body p-4 gap-3">
+          <div key={idx} className={`bg-white dark:bg-slate-900 rounded-2xl overflow-hidden border ${pair.isSuspect ? 'border-amber-300 dark:border-amber-700/50 shadow-sm ring-1 ring-amber-500/10' : 'border-slate-200 dark:border-slate-800 opacity-80'}`}>
+            <div className="p-5 flex flex-col gap-4">
               {/* Pair header */}
-              <div className="flex justify-between items-start gap-3 flex-wrap">
+              <div className="flex justify-between items-start gap-4 flex-wrap">
                 <div>
-                  <span className="font-semibold text-sm">{otherName}</span>
-                  <div className="flex gap-1.5 mt-1 flex-wrap">
-                    <span className={`badge badge-xs ${pair.similarity >= 80 ? 'badge-error' : pair.similarity >= 60 ? 'badge-warning' : 'badge-success'} font-bold`}>
+                  <span className="font-bold text-slate-800 dark:text-slate-100">{otherName}</span>
+                  <div className="flex gap-2 mt-2 flex-wrap items-center">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${pair.similarity >= 80 ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-400' : pair.similarity >= 60 ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-400' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-400'}`}>
                       {pair.similarity}% similar
                     </span>
                     {pair.sharedErrors.length > 0 && (
-                      <span className="badge badge-xs badge-error badge-outline">{pair.sharedErrors.length} erro(s) em comum</span>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/30 uppercase tracking-wider">{pair.sharedErrors.length} erro(s) em comum</span>
                     )}
-                    {pair.isSuspect && <span className="badge badge-xs badge-warning font-bold">⚠ Suspeito</span>}
+                    {pair.isSuspect && <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg> Suspeito</span>}
                   </div>
                 </div>
-                <div className="flex gap-2 shrink-0 flex-wrap">
+                <div className="flex gap-2 shrink-0 flex-wrap items-center">
                   {/* Confirmar Plágio button */}
                   {(() => {
                     const gA = getGrading(pair.studentA);
@@ -151,7 +151,7 @@ export default function PlagiarismReport({ student }) {
                     const isConfirmed = gA.plagio && gB.plagio;
                     return (
                       <button
-                        className={`btn btn-xs ${isConfirmed ? 'btn-error btn-outline cursor-default' : 'btn-warning'}`}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${isConfirmed ? 'bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/50 cursor-default' : 'bg-amber-500 hover:bg-amber-600 text-white shadow-sm'}`}
                         disabled={isConfirmed}
                         onClick={() => confirmPlagiarism(pair.studentA, pair.studentB)}
                         title={isConfirmed ? 'Plágio já confirmado' : 'Confirmar plágio e aplicar nota 20 para ambos'}
@@ -160,12 +160,12 @@ export default function PlagiarismReport({ student }) {
                       </button>
                     );
                   })()}
-                  <button className="btn btn-xs btn-ghost" onClick={() => setExpandedPair(isExpanded ? null : idx)}>
+                  <button className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors" onClick={() => setExpandedPair(isExpanded ? null : idx)}>
                     {isExpanded ? '▲ Ocultar' : '▼ Comparar'}
                   </button>
                   {aiEnabled && isAIAvailable() && !hasAiResult && (
-                    <button className="btn btn-xs btn-primary" disabled={isLoading} onClick={() => handleAiCheck(pair)}>
-                      {isLoading ? <><span className="loading loading-spinner loading-xs" /> Analisando...</> : '🤖 IA'}
+                    <button className="px-3 py-1.5 rounded-lg text-xs font-bold bg-violet-100 hover:bg-violet-200 dark:bg-violet-900/50 dark:hover:bg-violet-900/70 text-violet-700 dark:text-violet-300 transition-colors flex items-center gap-1.5" disabled={isLoading} onClick={() => handleAiCheck(pair)}>
+                      {isLoading ? <><div className="w-3 h-3 rounded-full border-2 border-violet-500 border-b-transparent animate-spin" /> Analisando...</> : '🤖 IA'}
                     </button>
                   )}
                 </div>
@@ -186,19 +186,19 @@ export default function PlagiarismReport({ student }) {
 
               {/* ─── Expanded Comparison ─── */}
               {isExpanded && otherStudent && (
-                <div className="border border-base-300 rounded-lg overflow-hidden animate-[fadeIn_.2s_ease]">
+                <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden animate-[fadeIn_.2s_ease] mt-2">
                   {/* Mode tabs: Preview | Código */}
-                  <div className="flex items-center bg-base-300/50 border-b border-base-300">
-                    <div className="tabs tabs-bordered flex-1">
-                      <button className={`tab tab-sm ${compareMode === 'preview' ? 'tab-active' : ''}`} onClick={() => setCompareMode('preview')}>Preview</button>
-                      <button className={`tab tab-sm ${compareMode === 'code' ? 'tab-active' : ''}`} onClick={() => setCompareMode('code')}>Código</button>
+                  <div className="flex items-center bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 px-4">
+                    <div className="flex gap-4 flex-1">
+                      <button className={`py-3 text-sm font-bold border-b-2 transition-colors ${compareMode === 'preview' ? 'border-violet-500 text-violet-600 dark:text-violet-400' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300'}`} onClick={() => setCompareMode('preview')}>Preview</button>
+                      <button className={`py-3 text-sm font-bold border-b-2 transition-colors ${compareMode === 'code' ? 'border-violet-500 text-violet-600 dark:text-violet-400' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300'}`} onClick={() => setCompareMode('code')}>Código</button>
                     </div>
                     {/* File type selector (visible in code mode) */}
                     {compareMode === 'code' && availableTypes.length > 1 && (
-                      <div className="flex gap-1 pr-3">
+                      <div className="flex gap-2">
                         {availableTypes.map(t => (
                           <button key={t.key}
-                            className={`btn btn-xs ${codeType === t.key ? 'btn-primary' : 'btn-ghost'}`}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${codeType === t.key ? 'bg-violet-600 text-white shadow-sm' : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'}`}
                             onClick={() => setCodeType(t.key)}>{t.label}</button>
                         ))}
                       </div>

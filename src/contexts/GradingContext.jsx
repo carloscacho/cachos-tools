@@ -19,6 +19,7 @@ export function useGrading() {
  */
 export function GradingProvider({ children }) {
   const [gradings, setGradings] = useState({});
+  const [allowPairs, setAllowPairs] = useState(false);
 
   // Bloqueia o recarregamento/fechamento da página se houver correções
   useEffect(() => {
@@ -47,7 +48,14 @@ export function GradingProvider({ children }) {
   const setComment = useCallback((name, comentario) => {
     setGradings(prev => ({
       ...prev,
-      [name]: { ...(prev[name] || { nota: '', comentario: '', plagio: false }), comentario },
+      [name]: { ...(prev[name] || { nota: '', comentario: '', plagio: false, dupla: '' }), comentario },
+    }));
+  }, []);
+
+  const setDupla = useCallback((name, dupla) => {
+    setGradings(prev => ({
+      ...prev,
+      [name]: { ...(prev[name] || { nota: '', comentario: '', plagio: false, dupla: '' }), dupla },
     }));
   }, []);
 
@@ -74,13 +82,15 @@ export function GradingProvider({ children }) {
     });
   }, []);
 
-  const exportGradingCSV = useCallback((students) => {
-    const sortedStudents = [...students].sort((a, b) => a.name.localeCompare(b.name));
-    const header = 'nome;nota;comentario;plagio';
-    const rows = sortedStudents.map(s => {
-      const g = gradings[s.name] || { nota: '', comentario: '', plagio: false };
+  const exportGradingCSV = useCallback((students, folderName = '') => {
+    const allRows = new Map();
+    const cleanComment = (str) => String(str || '').replace(/;/g, ',').replace(/\n/g, ' ');
+
+    // 1. First pass: regular grades
+    for (const s of students) {
+      const g = gradings[s.name] || { nota: '', comentario: '', plagio: false, dupla: '' };
       let nota = g.nota !== '' ? g.nota : '';
-      let comentario = String(g.comentario || '').replace(/;/g, ',').replace(/\n/g, ' ');
+      let comentario = cleanComment(g.comentario);
       let plagio = g.plagio ? 'sim' : 'não';
 
       if (s.isEmpty && nota === '') {
@@ -89,24 +99,52 @@ export function GradingProvider({ children }) {
         plagio = 'não';
       }
 
-      return `${s.name};${nota};${comentario};${plagio}`;
+      allRows.set(s.name, `${s.name};${nota};${comentario};${plagio}`);
+    }
+
+    // 2. Second pass: apply duplas
+    if (allowPairs) {
+      for (const s of students) {
+        const g = gradings[s.name];
+        if (g && g.dupla && g.dupla.trim() !== '') {
+          const duplaName = g.dupla.trim();
+          let nota = g.nota !== '' ? g.nota : '';
+          let comentario = cleanComment(g.comentario);
+          let plagio = g.plagio ? 'sim' : 'não';
+          const duplaComentario = comentario ? `${comentario} (Nota da dupla com ${s.name})` : `Nota da dupla com ${s.name}`;
+          
+          allRows.set(duplaName, `${duplaName};${nota};${duplaComentario};${plagio}`);
+        }
+      }
+    }
+
+    // Sort alphabetically by name
+    const sortedRows = Array.from(allRows.values()).sort((a, b) => {
+      const nameA = a.split(';')[0];
+      const nameB = b.split(';')[0];
+      return nameA.localeCompare(nameB);
     });
 
-    const csv = [header, ...rows].join('\r\n');
+    const header = 'nome;nota;comentario;plagio';
+    const csv = [header, ...sortedRows].join('\r\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `notas_${new Date().toISOString().slice(0, 10)}.csv`;
+    const namePrefix = folderName ? `${folderName}_` : '';
+    a.download = `notas_${namePrefix}${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }, [gradings]);
 
   const value = {
     gradings,
+    allowPairs,
+    setAllowPairs,
     getGrading,
     setGrade,
     setComment,
+    setDupla,
     confirmPlagiarism,
     exportGradingCSV,
   };

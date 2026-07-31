@@ -5,6 +5,8 @@ import { useApp } from '@/contexts/AppContext';
 import { useToast } from '@/contexts/ToastContext';
 import { isAIAvailable } from '@/utils/geminiAI';
 import { FILE_TYPES } from '@/utils/fileHandlers';
+import { ActionCard } from '@/components/ui/ActionCard';
+import { Card } from '@/components/ui/Card';
 
 export default function UploadSection() {
   const {
@@ -13,6 +15,7 @@ export default function UploadSection() {
     loadStudentFolder, processFiles,
     isProcessing, progress, aiEnabled,
     evalTypes, toggleEvalType,
+    useGabarito
   } = useApp();
   const toast = useToast();
 
@@ -57,7 +60,7 @@ export default function UploadSection() {
     }
   };
 
-  const gabReady = !!(gabaritoHTML || gabaritoCSS || gabaritoJS);
+  const gabReady = !useGabarito || !!(gabaritoHTML || gabaritoCSS || gabaritoJS);
   const apiKeyOk = isAIAvailable();
 
   const gabTypes = [];
@@ -66,103 +69,90 @@ export default function UploadSection() {
   if (gabaritoJS) gabTypes.push('JS');
 
   return (
-    <section className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <Card>
+      <div className={`grid grid-cols-1 md:grid-cols-${useGabarito ? '2' : '1'} gap-6`}>
         {/* Gabarito Card */}
-        <div className={`card bg-base-200 border border-base-300 shadow-md transition-all duration-200 ${gabReady ? 'border-success/40' : ''}`}>
-          <div className="card-body items-center text-center gap-3">
-            <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-primary">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-                <line x1="16" y1="17" x2="8" y2="17" />
-              </svg>
-            </div>
-            <h2 className="card-title text-base">Gabarito</h2>
-            <p className="text-sm text-base-content/60">Pasta com arquivos de referência (HTML, CSS, JS)</p>
-            <button className="btn btn-primary btn-sm gap-2" onClick={handleGabaritoClick}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-              </svg>
-              Selecionar Gabarito
-            </button>
-            <input ref={gabaritoRef} type="file" accept=".html,.htm" className="hidden" onChange={handleGabaritoFallback} />
-            {gabReady && (
-              <div className="badge badge-success badge-outline gap-1 text-xs">
-                ✓ {gabaritoName} — {gabTypes.join(' + ')}
-              </div>
-            )}
-          </div>
-        </div>
+        {useGabarito && (
+          <ActionCard
+            icon="📄"
+            title="Gabarito"
+            description={
+              (gabaritoHTML || gabaritoCSS || gabaritoJS)
+                ? `✓ ${gabaritoName} — ${gabTypes.join(' + ')}`
+                : "Selecione o arquivo de referência"
+            }
+            color="indigo"
+            onClick={handleGabaritoClick}
+          />
+        )}
+        
+        {/* Pasta dos Alunos Card */}
+        <ActionCard
+          icon="📂"
+          title="Pasta dos Alunos"
+          description="Selecione a pasta com os arquivos dos alunos"
+          color="emerald"
+          onClick={handleFolderClick}
+          disabled={!gabReady}
+        />
 
-        {/* Pasta dos Alunos */}
-        <div className={`card bg-base-200 border border-base-300 shadow-md transition-all duration-200 ${!gabReady ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="card-body items-center text-center gap-3">
-            <div className="w-14 h-14 rounded-2xl bg-secondary/10 flex items-center justify-center">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-secondary">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-              </svg>
-            </div>
-            <h2 className="card-title text-base">Pasta dos Alunos</h2>
-            <p className="text-sm text-base-content/60">Pasta com os arquivos de cada aluno</p>
-            <button className="btn btn-secondary btn-sm gap-2" disabled={!gabReady} onClick={handleFolderClick}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-              </svg>
-              Selecionar Pasta
-            </button>
-            <input ref={folderRef} type="file" accept=".html,.htm,.css,.js" multiple webkitdirectory="" className="hidden" onChange={handleFolderFallback} />
-          </div>
-        </div>
+        <input ref={gabaritoRef} type="file" accept=".html,.htm" className="hidden" onChange={handleGabaritoFallback} />
+        <input ref={folderRef} type="file" accept=".html,.htm,.css,.js" multiple webkitdirectory="" className="hidden" onChange={handleFolderFallback} />
       </div>
 
-      {/* Eval type checkboxes */}
-      {gabReady && (
-        <div className="flex items-center gap-3 px-4 py-3 bg-base-200 rounded-xl border border-base-300">
-          <span className="text-sm font-semibold text-base-content/60">Avaliar:</span>
-          {Object.entries(FILE_TYPES).map(([key, info]) => (
-            <label key={key} className="flex items-center cursor-pointer gap-1">
-              <input
-                type="checkbox"
-                className={`checkbox checkbox-xs ${key === 'html' ? 'checkbox-primary' : key === 'css' ? 'checkbox-info' : 'checkbox-warning'}`}
-                checked={evalTypes[key]}
-                onChange={() => toggleEvalType(key)}
-              />
-              <span className="text-xs font-bold">{info.label}</span>
-            </label>
-          ))}
-        </div>
-      )}
-
-      {/* AI Status */}
-      {aiEnabled && (
-        <div className={`alert ${apiKeyOk ? 'alert-success' : 'alert-warning'} text-sm py-2`}>
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            {apiKeyOk ? (
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            ) : (
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            )}
-          </svg>
-          <span>{apiKeyOk ? 'IA ativa — Gemini 2.5 Flash-Lite conectado' : 'Configure VITE_GEMINI_API_KEY no .env e reinicie o servidor'}</span>
-        </div>
-      )}
-
-      {/* Progress */}
-      {isProcessing && (
-        <div className="flex flex-col gap-2">
-          <div className="flex justify-between text-xs text-base-content/60">
-            <span>{progress.text}</span>
-            <span>{progress.current} / {progress.total}</span>
+      <div className="space-y-4 mt-6">
+        {/* Eval type checkboxes */}
+        {gabReady && (
+          <div className="flex items-center gap-4 px-4 py-3 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700">
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">Avaliar:</span>
+            {Object.entries(FILE_TYPES).map(([key, info]) => (
+              <label key={key} className="flex items-center cursor-pointer gap-2">
+                <input
+                  type="checkbox"
+                  className="w-4 h-4 text-indigo-600 bg-white border-slate-300 rounded focus:ring-indigo-500"
+                  checked={evalTypes[key]}
+                  onChange={() => toggleEvalType(key)}
+                />
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{info.label}</span>
+              </label>
+            ))}
           </div>
-          <progress
-            className="progress progress-primary w-full"
-            value={progress.total ? (progress.current / progress.total) * 100 : 0}
-            max="100"
-          />
-        </div>
-      )}
-    </section>
+        )}
+
+        {/* AI Status */}
+        {aiEnabled && (
+          <div className={`p-3 text-sm rounded-lg flex items-center gap-2 border ${
+            apiKeyOk 
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800' 
+              : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800'
+          }`}>
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              {apiKeyOk ? (
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              ) : (
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              )}
+            </svg>
+            <span>{apiKeyOk ? 'IA ativa — Gemini 2.5 Flash-Lite conectado' : 'Configure VITE_GEMINI_API_KEY no .env e reinicie o servidor'}</span>
+          </div>
+        )}
+
+        {/* Progress */}
+        {isProcessing && (
+          <div className="flex flex-col gap-2 mt-4">
+            <div className="flex justify-between text-xs font-medium text-slate-600 dark:text-slate-400">
+              <span>{progress.text}</span>
+              <span>{progress.current} / {progress.total}</span>
+            </div>
+            <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2">
+              <div 
+                className="bg-indigo-600 h-2 rounded-full transition-all duration-300" 
+                style={{ width: `${progress.total ? (progress.current / progress.total) * 100 : 0}%` }}
+              ></div>
+            </div>
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }

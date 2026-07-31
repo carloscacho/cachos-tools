@@ -17,6 +17,7 @@ export function useMobile() {
 export function MobileProvider({ children }) {
   const [mobileStudents, setMobileStudents] = useState([]);
   const [mobileFolders, setMobileFolders] = useState([]);
+  const [mobileFolderName, setMobileFolderName] = useState('');
   const [selectedMobileStudent, setSelectedMobileStudent] = useState(null);
   const [mobileAiEvaluations, setMobileAiEvaluations] = useState({});
   const [isProcessing, setIsProcessing] = useState(false);
@@ -26,6 +27,7 @@ export function MobileProvider({ children }) {
     try {
       if (!hasDirectoryPicker) return null;
       const dirHandle = await window.showDirectoryPicker();
+      setMobileFolderName(dirHandle.name);
       
       const folders = [];
       for await (const [name, handle] of dirHandle.entries()) {
@@ -92,7 +94,7 @@ export function MobileProvider({ children }) {
   }, []);
 
   const value = {
-    mobileStudents, mobileFolders,
+    mobileStudents, mobileFolders, mobileFolderName,
     selectedMobileStudent, mobileAiEvaluations,
     isProcessing, progress,
     setSelectedMobileStudent,

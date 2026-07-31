@@ -21,6 +21,10 @@ const ALL_EXTENSIONS_RE = /\.(html?|css|js)$/i;
 /** Regex para tipos de imagem */
 const IMAGE_EXTENSIONS_RE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 
+/** Regex para documentos (para o avaliador de prints quando o aluno manda arquivo errado) */
+const DOCUMENT_EXTENSIONS_RE = /\.(pdf|doc|docx|txt|rtf|odt)$/i;
+const PRINT_FILES_RE = /\.(png|jpe?g|gif|webp|bmp|pdf|doc|docx|txt|rtf|odt)$/i;
+
 /** Extensões de arquivos de texto para projetos mobile (React Native / Snack Expo) */
 const MOBILE_TEXT_RE = /\.(jsx?|tsx?|json|css|html?|md|txt|ya?ml|toml|env|gitignore|prettierrc|eslintrc|editorconfig|lock|svg|xml)$/i;
 
@@ -158,9 +162,10 @@ export async function collectImageFiles(dirHandle, entries = [], studentName = n
     if (handle.kind === 'directory') {
       const subName = studentName ?? name;
       await collectImageFiles(handle, entries, subName);
-    } else if (handle.kind === 'file' && IMAGE_EXTENSIONS_RE.test(name)) {
+    } else if (handle.kind === 'file' && PRINT_FILES_RE.test(name)) {
       const file = await handle.getFile();
-      entries.push({ file, studentName: studentName ?? null, type: 'image' });
+      const type = IMAGE_EXTENSIONS_RE.test(name) ? 'image' : 'document';
+      entries.push({ file, studentName: studentName ?? null, type });
     }
   }
   return entries;
@@ -177,7 +182,7 @@ export function groupImagesByStudent(entries) {
     if (!map.has(name)) {
       map.set(name, { name, files: [] });
     }
-    map.get(name).files.push(entry.file);
+    map.get(name).files.push(entry);
   }
   return map;
 }

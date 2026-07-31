@@ -12,23 +12,24 @@ export default function FilterBar() {
   return (
     <div className="flex items-center gap-3 flex-wrap">
       {/* Search */}
-      <label className="input input-sm input-bordered flex items-center gap-2 flex-1 min-w-[200px] bg-base-200">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="opacity-50">
+      <div className="relative flex-1 min-w-[200px]">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
           <circle cx="11" cy="11" r="8" />
           <line x1="21" y1="21" x2="16.65" y2="16.65" />
         </svg>
         <input
           type="text"
-          className="grow"
+          className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-slate-800 dark:text-slate-200"
           placeholder="Buscar aluno..."
           value={searchQuery}
           onChange={e => setSearchQuery(e.target.value)}
         />
-      </label>
+      </div>
 
       {/* Sort */}
       <select
-        className="select select-sm select-bordered bg-base-200"
+        className="py-2 pl-3 pr-8 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 appearance-none"
+        style={{ backgroundImage: 'url("data:image/svg+xml,%3csvg xmlns=\'http://www.w3.org/2000/svg\' fill=\'none\' viewBox=\'0 0 20 20\'%3e%3cpath stroke=\'%236b7280\' stroke-linecap=\'round\' stroke-linejoin=\'round\' stroke-width=\'1.5\' d=\'M6 8l4 4 4-4\'/%3e%3c/svg%3e")', backgroundPosition: 'right 0.5rem center', backgroundRepeat: 'no-repeat', backgroundSize: '1.5em 1.5em' }}
         value={sortValue}
         onChange={e => setSortValue(e.target.value)}
       >
@@ -40,16 +41,23 @@ export default function FilterBar() {
       </select>
 
       {/* Concept filters */}
-      <div className="join">
-        {CONCEPTS.map(c => (
-          <button
-            key={c}
-            className={`btn btn-sm join-item ${currentFilter === c ? 'btn-primary' : 'btn-ghost'}`}
-            onClick={() => setCurrentFilter(c)}
-          >
-            {c === 'all' ? 'Todos' : c}
-          </button>
-        ))}
+      <div className="flex overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
+        {CONCEPTS.map(c => {
+          const isSelected = currentFilter === c;
+          return (
+            <button
+              key={c}
+              className={`px-3 py-1.5 text-sm font-medium transition-colors border-r border-slate-200 dark:border-slate-700 last:border-r-0 ${
+                isSelected 
+                  ? 'bg-indigo-600 text-white' 
+                  : 'bg-slate-50 text-slate-700 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+              onClick={() => setCurrentFilter(c)}
+            >
+              {c === 'all' ? 'Todos' : c}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

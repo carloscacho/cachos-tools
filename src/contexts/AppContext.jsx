@@ -28,8 +28,10 @@ export function AppProvider({ children }) {
   const [students, setStudents] = useState([]);
   // students: [{ name, fileName, html, css, js, scores }]
   const [codeFolders, setCodeFolders] = useState([]);
+  const [codeFolderName, setCodeFolderName] = useState('');
   const [plagiarismResults, setPlagiarismResults] = useState([]);
   const [aiEnabled, setAiEnabled] = useState(false);
+  const [useGabarito, setUseGabarito] = useState(true);
   const [aiEvaluations, setAiEvaluations] = useState({});
   const [aiPlagiarism, setAiPlagiarism] = useState({});
 
@@ -133,6 +135,7 @@ export function AppProvider({ children }) {
     try {
       if (hasDirectoryPicker) {
         const dirHandle = await window.showDirectoryPicker();
+        setCodeFolderName(dirHandle.name);
         
         const folders = [];
         for await (const [name, handle] of dirHandle.entries()) {
@@ -156,7 +159,7 @@ export function AppProvider({ children }) {
 
   const processFiles = useCallback(async (input, currentGabaritoHTML) => {
     const gabHtml = currentGabaritoHTML || gabaritoHTML;
-    if (!gabHtml && !gabaritoCSS && !gabaritoJS) return;
+    if (useGabarito && !gabHtml && !gabaritoCSS && !gabaritoJS) return;
 
     let entries;
     if (input instanceof FileList || (Array.isArray(input) && input[0] instanceof File)) {
@@ -247,7 +250,7 @@ export function AppProvider({ children }) {
     setTimeout(() => setIsProcessing(false), 1200);
 
     return newStudents;
-  }, [gabaritoHTML, gabaritoCSS, gabaritoJS]);
+  }, [gabaritoHTML, gabaritoCSS, gabaritoJS, useGabarito]);
 
   const addAiEvaluation = useCallback((studentName, evaluation) => {
     setAiEvaluations(prev => ({ ...prev, [studentName]: evaluation }));
@@ -265,15 +268,15 @@ export function AppProvider({ children }) {
     // State
     gabaritoHTML, gabaritoCSS, gabaritoJS, gabaritoName,
     gabaritoFilesMap, gabaritoHtmlFiles,
-    students, plagiarismResults, codeFolders,
+    students, plagiarismResults, codeFolders, codeFolderName,
     aiEnabled, aiEvaluations, aiPlagiarism,
-    evalTypes,
+    evalTypes, useGabarito,
     currentFilter, sortValue, searchQuery,
     isProcessing, progress, selectedStudent,
 
     // Setters
     setAiEnabled, setCurrentFilter, setSortValue, setSearchQuery,
-    setSelectedStudent, toggleEvalType,
+    setSelectedStudent, toggleEvalType, setUseGabarito,
 
     // Actions
     loadGabarito, applyGabaritoFile,
