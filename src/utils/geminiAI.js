@@ -364,7 +364,7 @@ Mantenha a resposta concisa (máximo 200 palavras).`
 }
 
 /**
- * Avalia um projeto React Native / Snack Expo de um aluno usando IA.
+ * Avalia um projeto React (Vite / CodeSandbox) de um aluno usando IA.
  * Não requer gabarito — faz análise direta do código.
  *
  * @param {object} options
@@ -396,18 +396,18 @@ export async function evaluateMobileWithAI({ studentName, files }) {
     if (codeContext.length >= MAX_CHARS) break;
   }
 
-  const prompt = `Você é um professor avaliando um projeto React Native (Expo/Snack) de um aluno.
+  const prompt = `Você é um professor avaliando um projeto React (Vite) de um aluno.
 
 ## Projeto do aluno "${studentName}":
 ${codeContext}
 
 ## Instruções:
-Analise o código React Native e forneça:
+Analise o código React e forneça:
 
 1. **NOTA**: Um número de 0 a 100 avaliando a qualidade geral do projeto
 2. **FEEDBACK**: Avaliação detalhada em português do Brasil:
-   - **Pontos positivos**: Boas práticas usadas (componentes separados, StyleSheet, hooks, etc.)
-   - **Problemas encontrados**: Imports incorretos, componentes mal usados, estilos inline vs StyleSheet, lógica errada
+   - **Pontos positivos**: Boas práticas usadas (componentes separados, hooks, CSS modules, organização, etc.)
+   - **Problemas encontrados**: Imports incorretos, componentes mal usados, lógica errada, falta de responsividade
    - **Estrutura do projeto**: Organização de arquivos, separação de responsabilidades
    - **Sugestões de melhoria**: Como o aluno pode melhorar o código
 3. **ERROS**: Lista de erros/problemas específicos no formato JSON:
@@ -422,7 +422,7 @@ FEEDBACK:
 ERRORS_JSON:
 [{"file": "caminho/arquivo.js", "line": null, "message": "descrição do erro", "severity": "error|warning|info"}]
 
-Seja construtivo e educativo. Foque em erros reais de React Native.
+Seja construtivo e educativo. Foque em erros reais de React e JavaScript.
 Mantenha o feedback conciso (máximo 400 palavras).`;
 
   const result = await callGemini(prompt, apiKey);

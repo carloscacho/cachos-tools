@@ -185,6 +185,8 @@ export default function PrintDetailModal() {
   if (!s) return null;
 
   const allMedia = s ? [...(s.images || []), ...(s.documents || [])] : [];
+  // Clamp index to valid range — prevents crash when switching to a student with fewer media items
+  const safeMediaIdx = allMedia.length > 0 ? Math.min(currentMediaIdx, allMedia.length - 1) : 0;
 
   const hasPrev = currentIndex > 0;
   const hasNext = currentIndex < printStudents.length - 1;
@@ -304,16 +306,17 @@ export default function PrintDetailModal() {
                   <span>Aluno — {s.name}</span>
                   {allMedia.length > 1 && (
                     <div className="flex items-center gap-2">
-                      <button className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors disabled:opacity-30 disabled:hover:bg-transparent" disabled={currentMediaIdx === 0} onClick={() => setCurrentMediaIdx(i => i - 1)}>‹</button>
-                      <span className="text-[0.6rem] font-bold tabular-nums">{currentMediaIdx + 1}/{allMedia.length}</span>
-                      <button className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors disabled:opacity-30 disabled:hover:bg-transparent" disabled={currentMediaIdx >= allMedia.length - 1} onClick={() => setCurrentMediaIdx(i => i + 1)}>›</button>
+                      <button className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors disabled:opacity-30 disabled:hover:bg-transparent" disabled={safeMediaIdx === 0} onClick={() => setCurrentMediaIdx(i => i - 1)}>‹</button>
+                      <span className="text-[0.6rem] font-bold tabular-nums">{safeMediaIdx + 1}/{allMedia.length}</span>
+                      <button className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors disabled:opacity-30 disabled:hover:bg-transparent" disabled={safeMediaIdx >= allMedia.length - 1} onClick={() => setCurrentMediaIdx(i => i + 1)}>›</button>
                     </div>
                   )}
                 </div>
                 <div className="flex-1 overflow-auto bg-slate-100 dark:bg-slate-950 p-4 relative flex flex-col">
                   {allMedia.length > 0 ? (
                     (() => {
-                      const media = allMedia[currentMediaIdx];
+                      const media = allMedia[safeMediaIdx];
+                      if (!media) return null; // Guard: index temporarily out of sync
                       if (media.hash !== undefined) { // It's an image
                         return (
                           <div className="flex-1 flex items-center justify-center min-h-0">
@@ -367,7 +370,7 @@ export default function PrintDetailModal() {
                       <button
                         key={i}
                         className={`w-14 h-14 rounded-lg overflow-hidden border-2 shrink-0 transition-all flex items-center justify-center bg-white dark:bg-slate-800 ${
-                          i === currentMediaIdx ? 'border-fuchsia-500 shadow-md ring-2 ring-fuchsia-500/20' : 'border-transparent opacity-60 hover:opacity-100 hover:border-slate-300 dark:hover:border-slate-600'
+                          i === safeMediaIdx ? 'border-fuchsia-500 shadow-md ring-2 ring-fuchsia-500/20' : 'border-transparent opacity-60 hover:opacity-100 hover:border-slate-300 dark:hover:border-slate-600'
                         }`}
                         onClick={() => setCurrentMediaIdx(i)}
                         title={media.name}

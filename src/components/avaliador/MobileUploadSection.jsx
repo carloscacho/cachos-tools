@@ -17,7 +17,7 @@ export default function MobileUploadSection() {
     if (result && result.length > 0) {
       toast.success(`${result.length} projeto(s) carregado(s)!`);
     } else if (result && result.length === 0) {
-      toast.warning('Nenhum arquivo React Native encontrado na pasta.');
+      toast.warning('Nenhum arquivo React (Vite) encontrado na pasta.');
     }
   };
 
@@ -33,7 +33,7 @@ export default function MobileUploadSection() {
           description={
             hasStudents
               ? `✓ ${mobileStudents.length} projeto(s) carregado(s)`
-              : "Pasta com subpastas dos alunos (React Native / Snack Expo)"
+              : "Pasta com subpastas dos alunos (React / Vite / CodeSandbox)"
           }
           color="violet"
           onClick={handleFolderClick}
@@ -55,7 +55,7 @@ export default function MobileUploadSection() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               )}
             </svg>
-            <span>{apiKeyOk ? 'IA ativa — Análise de código React Native disponível' : 'Configure VITE_GEMINI_API_KEY no .env para avaliação com IA'}</span>
+            <span>{apiKeyOk ? 'IA ativa — Análise de código React (Vite) disponível' : 'Configure VITE_GEMINI_API_KEY no .env para avaliação com IA'}</span>
           </div>
         )}
 

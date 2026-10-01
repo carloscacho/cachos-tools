@@ -25,7 +25,7 @@ const IMAGE_EXTENSIONS_RE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 const DOCUMENT_EXTENSIONS_RE = /\.(pdf|doc|docx|txt|rtf|odt)$/i;
 const PRINT_FILES_RE = /\.(png|jpe?g|gif|webp|bmp|pdf|doc|docx|txt|rtf|odt)$/i;
 
-/** Extensões de arquivos de texto para projetos mobile (React Native / Snack Expo) */
+/** Extensões de arquivos de texto para projetos React (Vite / CodeSandbox) */
 const MOBILE_TEXT_RE = /\.(jsx?|tsx?|json|css|html?|md|txt|ya?ml|toml|env|gitignore|prettierrc|eslintrc|editorconfig|lock|svg|xml)$/i;
 
 /** Extensões binárias para ignorar na coleta de arquivos mobile (excluindo imagens e fontes) */
@@ -187,20 +187,23 @@ export function groupImagesByStudent(entries) {
   return map;
 }
 
-// ─── Mobile (React Native / Snack Expo) file handling ────────────────────────
+// ─── Mobile (React / Vite project) file handling ─────────────────────────────
 
-/** Folders / files to skip when collecting mobile projects */
-const MOBILE_SKIP = /^(node_modules|\.expo|\.git|__tests__|android|ios|\.bundle)$/i;
+/** Folders / files to skip when collecting mobile/React projects */
+const MOBILE_SKIP = /^(node_modules|\.expo|\.git|__tests__|android|ios|\.bundle|dist|build|\.next|\.cache|\.vite)$/i;
+
+/** Binary extensions to include as base64 (images + fonts needed for preview) */
+const MOBILE_ASSET_RE = /\.(png|jpe?g|gif|webp|bmp|ico|svg|ttf|otf|woff2?|eot)$/i;
 
 /**
- * Coleta arquivos de projetos React Native / Snack Expo de uma pasta.
+ * Coleta arquivos de projetos React (Vite / CodeSandbox) de uma pasta.
  * Estrutura esperada:
  *   raiz/                          ← depth 0 (selecionada pelo usuário)
  *     NomeAluno/                   ← depth 1 (nome do aluno)
- *       PastaDoProjeto/            ← depth 2 (pasta do projeto expo)
- *         App.js, components/..    ← depth 3+ (arquivos e subpastas do projeto)
+ *       PastaDoProjeto/            ← depth 2 (pasta do projeto vite)
+ *         App.jsx, src/..          ← depth 3+ (arquivos e subpastas do projeto)
  *
- * Retorna [{ file, studentName, relativePath }]
+ * Retorna [{ file, studentName, relativePath, isBinary }]
  */
 export async function collectMobileFiles(dirHandle, entries = [], studentName = null, depth = 0, basePath = '') {
   for await (const [name, handle] of dirHandle.entries()) {
@@ -210,20 +213,18 @@ export async function collectMobileFiles(dirHandle, entries = [], studentName = 
       if (depth === 0) {
         // Root level → each subfolder is a student
         await collectMobileFiles(handle, entries, name, 1, '');
-      } else if (depth === 1) {
-        // Student level → each subfolder is a project (skip name, go inside)
-        await collectMobileFiles(handle, entries, studentName, 2, '');
       } else {
-        // Inside project → track subfolder in basePath
+        // Inside student folder (depth >= 1) → accumulate path
         const newPath = basePath ? `${basePath}/${name}` : name;
         await collectMobileFiles(handle, entries, studentName, depth + 1, newPath);
       }
     } else if (handle.kind === 'file' && !MOBILE_BINARY_RE.test(name)) {
-      // Collect all non-binary files from depth >= 2 (inside project)
-      if (depth >= 2) {
+      // Collect all files from depth >= 1 (inside student folder)
+      if (depth >= 1) {
         const file = await handle.getFile();
         const relativePath = basePath ? `${basePath}/${name}` : name;
-        entries.push({ file, studentName: studentName ?? null, relativePath });
+        const isBinary = MOBILE_ASSET_RE.test(name);
+        entries.push({ file, studentName: studentName ?? null, relativePath, isBinary });
       }
     }
   }
@@ -231,20 +232,23 @@ export async function collectMobileFiles(dirHandle, entries = [], studentName = 
 }
 
 /**
- * Classifica um arquivo mobile pelo caminho relativo.
- * Retorna: 'app' | 'component' | 'style' | 'config' | 'util' | 'other'
+ * Classifica um arquivo de projeto React/Vite pelo caminho relativo.
+ * Retorna: 'app' | 'component' | 'style' | 'config' | 'util' | 'asset' | 'data' | 'other'
  */
 export function classifyMobileFile(relativePath) {
   const lower = relativePath.toLowerCase();
   const basename = lower.split('/').pop();
 
-  // App entry point
-  if (/^app\.(jsx?|tsx?)$/.test(basename)) return 'app';
+  // App entry points (React + Vite)
+  if (/^(app|main)\.(jsx?|tsx?)$/.test(basename)) return 'app';
+  if (/^index\.html$/.test(basename) && !lower.includes('/')) return 'app';
 
-  // Config files
-  if (/^(package\.json|app\.json|babel\.config\.js|metro\.config\.js|tsconfig\.json|eas\.json)$/.test(basename)) return 'config';
+  // Config files (Vite + general)
+  if (/^(package\.json|vite\.config\.(js|ts|mjs)|tsconfig\.json|jsconfig\.json|babel\.config\.js|postcss\.config\.(js|cjs|mjs)|tailwind\.config\.(js|ts|cjs|mjs)|\.eslintrc.*|\.prettierrc.*)$/.test(basename)) return 'config';
+  if (/^(app\.json|metro\.config\.js|eas\.json)$/.test(basename)) return 'config';
 
   // Style files
+  if (/\.(css|scss|sass|less)$/.test(basename)) return 'style';
   if (/style/i.test(basename) || lower.includes('/styles/') || lower.includes('/style/')) return 'style';
 
   // Component files
@@ -259,10 +263,11 @@ export function classifyMobileFile(relativePath) {
       lower.includes('/lib/') || lower.includes('/context/') ||
       lower.includes('/contexts/') || lower.includes('/navigation/')) return 'util';
 
-  // Asset files
+  // Asset files (includes public/ folder in Vite projects)
   if (lower.includes('/assets/') || lower.includes('/asset/') ||
       lower.includes('/images/') || lower.includes('/img/') ||
-      lower.includes('/fonts/')) return 'asset';
+      lower.includes('/fonts/') || lower.includes('/public/')) return 'asset';
+  if (MOBILE_ASSET_RE.test(basename)) return 'asset';
 
   // Database / data files
   if (lower.includes('/db/') || lower.includes('/data/') ||
@@ -273,8 +278,8 @@ export function classifyMobileFile(relativePath) {
 }
 
 /**
- * Agrupa entries de mobile por aluno.
- * Retorna Map<studentName, { name, files: [{name, relativePath, file, type}] }>
+ * Agrupa entries de projeto React por aluno.
+ * Retorna Map<studentName, { name, files: [{name, relativePath, file, type, isBinary}] }>
  */
 export function groupMobileFilesByStudent(entries) {
   const map = new Map();
@@ -289,6 +294,7 @@ export function groupMobileFilesByStudent(entries) {
       relativePath: entry.relativePath,
       file: entry.file,
       type,
+      isBinary: !!entry.isBinary,
     });
   }
   return map;

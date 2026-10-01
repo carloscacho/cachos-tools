@@ -119,7 +119,7 @@ export default function AvaliadorContent({ mode = 'code' }) {
   const getPageSubtitle = () => {
     if (mode === 'code') return "Correção automática de atividades HTML, CSS e JavaScript";
     if (mode === 'print') return "Avaliação baseada em imagens/prints de tela";
-    if (mode === 'mobile') return "Avaliação de projetos de aplicativos móveis";
+    if (mode === 'mobile') return "Avaliação de projetos React (Vite)";
     return "";
   };
 

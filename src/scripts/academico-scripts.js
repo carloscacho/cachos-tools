@@ -395,3 +395,136 @@ export function generatePreenchimentoAvaliacoesScript(avaliacoes) {
   };
 })();`;
 }
+
+export function generatePreenchimentoPropostaBookmarkletUrl(propostas) {
+  const script = generatePreenchimentoPropostaScript(propostas);
+  return 'javascript:' + encodeURIComponent(script);
+}
+
+export function generatePreenchimentoPropostaScript(propostas) {
+  return `/**
+ * Script de Preenchimento Automático da Proposta de Trabalho
+ * Executa na página de proposta de trabalho do sistema acadêmico.
+ * NÃO use o console (F12) — use o bookmarklet (favoritos).
+ */
+(function() {
+  const PROPOSTAS = ${JSON.stringify(propostas)};
+  const $ = window.jQuery;
+
+  if (!$ || !$.fn.chosen) {
+    alert('Erro: jQuery ou Chosen.js não encontrado na página.\\nCertifique-se de estar na página de Proposta de Trabalho do sistema acadêmico.');
+    return;
+  }
+
+  const tabela = document.getElementById('tabelaLote');
+  if (!tabela) {
+    alert('Erro: Tabela #tabelaLote não encontrada.\\nCertifique-se de estar na página correta.');
+    return;
+  }
+
+  // Overlay de progresso
+  const overlay = document.createElement('div');
+  overlay.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.7);z-index:99999;display:flex;justify-content:center;align-items:center;flex-direction:column;color:white;font-family:Arial,sans-serif;';
+
+  const title = document.createElement('h1');
+  title.innerText = 'Preenchendo Proposta de Trabalho...';
+  title.style.cssText = 'font-size:28px;margin-bottom:16px;text-shadow:2px 2px 4px #000;';
+
+  const progress = document.createElement('p');
+  progress.style.cssText = 'font-size:20px;background:#1565C0;padding:12px 24px;border-radius:8px;margin-bottom:12px;';
+  progress.innerText = 'Preparando...';
+
+  overlay.appendChild(title);
+  overlay.appendChild(progress);
+  document.body.appendChild(overlay);
+
+  let sucessos = 0;
+  let falhas = 0;
+
+  for (let i = 0; i < PROPOSTAS.length; i++) {
+    const p = PROPOSTAS[i];
+    progress.innerText = 'Linha ' + (i + 1) + ' de ' + PROPOSTAS.length + '...';
+
+    try {
+      // --- Conteúdo (multi-select com possibilidade de criar novos) ---
+      const selConteudo = document.getElementById('Proposta' + i + 'Conteudo');
+      if (selConteudo && p.conteudos && p.conteudos.length > 0) {
+        // Deselect all
+        for (let opt of selConteudo.options) { opt.selected = false; }
+
+        p.conteudos.forEach(function(texto) {
+          let found = false;
+          for (let opt of selConteudo.options) {
+            if (opt.value === texto || opt.textContent.trim() === texto) {
+              opt.selected = true;
+              found = true;
+              break;
+            }
+          }
+          if (!found) {
+            // Criar nova option para conteúdos que não existem no select
+            const newOpt = document.createElement('option');
+            newOpt.value = texto;
+            newOpt.textContent = texto;
+            newOpt.selected = true;
+            selConteudo.appendChild(newOpt);
+          }
+        });
+
+        $('#Proposta' + i + 'Conteudo').trigger('chosen:updated');
+      }
+
+      // --- Técnica de Ensino (multi-select por ID) ---
+      const selTecnica = document.getElementById('Proposta' + i + 'TecnicaEnsino');
+      if (selTecnica && p.tecnicas && p.tecnicas.length > 0) {
+        for (let opt of selTecnica.options) { opt.selected = false; }
+
+        p.tecnicas.forEach(function(id) {
+          const idStr = String(id);
+          for (let opt of selTecnica.options) {
+            if (opt.value === idStr) {
+              opt.selected = true;
+              break;
+            }
+          }
+        });
+
+        $('#Proposta' + i + 'TecnicaEnsino').trigger('chosen:updated');
+      }
+
+      // --- Recurso de Ensino (multi-select por ID) ---
+      const selRecurso = document.getElementById('Proposta' + i + 'RecursoEnsino');
+      if (selRecurso && p.recursos && p.recursos.length > 0) {
+        for (let opt of selRecurso.options) { opt.selected = false; }
+
+        p.recursos.forEach(function(id) {
+          const idStr = String(id);
+          for (let opt of selRecurso.options) {
+            if (opt.value === idStr) {
+              opt.selected = true;
+              break;
+            }
+          }
+        });
+
+        $('#Proposta' + i + 'RecursoEnsino').trigger('chosen:updated');
+      }
+
+      sucessos++;
+    } catch (err) {
+      falhas++;
+    }
+  }
+
+  // Resultado
+  title.innerText = 'Concluído!';
+  progress.style.background = falhas > 0 ? '#e65100' : '#2e7d32';
+  progress.innerText = sucessos + ' linhas preenchidas' + (falhas > 0 ? ', ' + falhas + ' falhas' : '');
+
+  const btnFechar = document.createElement('button');
+  btnFechar.innerText = 'Fechar';
+  btnFechar.style.cssText = 'margin-top:20px;padding:10px 24px;font-size:14px;cursor:pointer;background:#555;color:white;border:none;border-radius:6px;';
+  btnFechar.onclick = function() { document.body.removeChild(overlay); };
+  overlay.appendChild(btnFechar);
+})();`;
+}

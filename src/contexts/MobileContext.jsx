@@ -54,9 +54,8 @@ export function MobileProvider({ children }) {
         const filesWithContent = [];
         for (const fileEntry of studentData.files) {
           try {
-            const isBinary = /\.(png|jpe?g|gif|webp|bmp|ico|ttf|otf|woff2?|eot)$/i.test(fileEntry.name);
             let content;
-            if (isBinary) {
+            if (fileEntry.isBinary) {
               const dataUrl = await readFileAsDataUrl(fileEntry.file);
               content = dataUrl.split(',')[1];
             } else {
@@ -67,7 +66,7 @@ export function MobileProvider({ children }) {
               relativePath: fileEntry.relativePath,
               content,
               type: fileEntry.type,
-              isBase64: isBinary,
+              isBinary: !!fileEntry.isBinary,
             });
           } catch {
             // Skip files that can't be read
