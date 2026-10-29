@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { usePrint } from '@/contexts/PrintContext';
 import { useApp } from '@/contexts/AppContext';
 import { useGrading } from '@/contexts/GradingContext';
-import { evaluatePrintWithAI, checkPrintPlagiarismWithAI, isAIAvailable } from '@/utils/geminiAI';
+import { evaluatePrintWithAI, checkPrintPlagiarismWithAI, isAIAvailable, AI_MODEL_LABEL } from '@/utils/aiClient';
 import { resizeImageForAI } from '@/utils/imageHash';
 import ReactMarkdown from 'react-markdown';
 import GradingFields from './GradingFields';
@@ -306,7 +306,7 @@ export default function PrintDetailModal() {
               {!printAiEvaluations[s.name] && !aiLoading && !aiError && (
                 <div className="flex flex-col items-center gap-4 py-12">
                   <button className="px-6 py-3 bg-fuchsia-600 hover:bg-fuchsia-700 text-white rounded-xl font-bold transition-colors shadow-sm flex items-center gap-2" onClick={handleAiEvaluate}>
-                    🤖 Avaliar com Gemini Vision
+                    🤖 Avaliar com IA (visão)
                   </button>
                   <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Avaliação visual automática do print</p>
                 </div>
@@ -314,7 +314,7 @@ export default function PrintDetailModal() {
               {aiLoading && (
                 <div className="flex flex-col items-center justify-center gap-4 py-12">
                   <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-fuchsia-600"></div>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Analisando prints com Gemini Vision...</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Analisando prints com IA...</p>
                 </div>
               )}
               {aiError && (
@@ -326,7 +326,7 @@ export default function PrintDetailModal() {
               {printAiEvaluations[s.name] && (
                 <div className="bg-slate-50 dark:bg-slate-900 border border-fuchsia-200 dark:border-fuchsia-900/50 rounded-2xl overflow-hidden shadow-sm">
                   <div className="px-5 py-3 bg-fuchsia-50 dark:bg-fuchsia-900/30 border-b border-fuchsia-100 dark:border-fuchsia-900/50 flex items-center justify-between text-fuchsia-700 dark:text-fuchsia-400 text-sm font-bold">
-                    <span>🤖 Avaliação por IA — Gemini Vision</span>
+                    <span>🤖 Avaliação por IA — {AI_MODEL_LABEL}</span>
                     {printAiEvaluations[s.name].nota !== null && (
                       <span className="px-3 py-1 rounded-full bg-fuchsia-100 dark:bg-fuchsia-900/50 border border-fuchsia-200 dark:border-fuchsia-800 text-xs font-black">
                         Nota IA: {printAiEvaluations[s.name].nota}

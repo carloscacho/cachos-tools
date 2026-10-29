@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { useMobile } from '@/contexts/MobileContext';
 import { useApp } from '@/contexts/AppContext';
 import { useGrading } from '@/contexts/GradingContext';
-import { evaluateMobileWithAI, isAIAvailable } from '@/utils/geminiAI';
+import { evaluateMobileWithAI, isAIAvailable } from '@/utils/aiClient';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import ReactMarkdown from 'react-markdown';

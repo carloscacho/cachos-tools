@@ -3,7 +3,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { useGrading } from '@/contexts/GradingContext';
-import { checkPlagiarismWithAI, isAIAvailable } from '@/utils/geminiAI';
+import { checkPlagiarismWithAI, isAIAvailable } from '@/utils/aiClient';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import ReactMarkdown from 'react-markdown';

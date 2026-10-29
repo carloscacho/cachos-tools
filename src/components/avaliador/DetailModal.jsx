@@ -8,7 +8,7 @@ import {
   SCORE_LABELS,
 } from '@/utils/htmlComparison';
 import { countPlagiarismAlerts } from '@/utils/plagiarism';
-import { evaluateWithAI, isAIAvailable } from '@/utils/geminiAI';
+import { evaluateWithAI, isAIAvailable, AI_MODEL_LABEL } from '@/utils/aiClient';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import ReactMarkdown from 'react-markdown';
@@ -441,7 +441,7 @@ export default function DetailModal() {
               {aiLoading && (
                 <div className="flex flex-col items-center justify-center gap-4 py-12">
                   <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Analisando com Gemini IA...</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Analisando com IA...</p>
                 </div>
               )}
               {aiError && (
@@ -453,7 +453,7 @@ export default function DetailModal() {
               {aiEvaluations[s.name] && (
                 <div className="bg-slate-50 dark:bg-slate-900 border border-indigo-200 dark:border-indigo-900/50 rounded-2xl overflow-hidden shadow-sm">
                   <div className="px-5 py-3 bg-indigo-50 dark:bg-indigo-900/30 border-b border-indigo-100 dark:border-indigo-900/50 flex items-center gap-2 text-indigo-700 dark:text-indigo-400 text-sm font-bold">
-                    🤖 Avaliação por IA — Gemini 2.5 Flash-Lite
+                    🤖 Avaliação por IA — {AI_MODEL_LABEL}
                   </div>
                   <div className="p-6 text-sm leading-relaxed prose prose-sm dark:prose-invert max-w-none prose-indigo">
                     <ReactMarkdown>{aiEvaluations[s.name]}</ReactMarkdown>

@@ -3,7 +3,7 @@
 import { useRef } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { useToast } from '@/contexts/ToastContext';
-import { isAIAvailable } from '@/utils/geminiAI';
+import { isAIAvailable, AI_MODEL_LABEL } from '@/utils/aiClient';
 import { FILE_TYPES } from '@/utils/fileHandlers';
 import { ActionCard } from '@/components/ui/ActionCard';
 import { Card } from '@/components/ui/Card';
@@ -133,7 +133,7 @@ export default function UploadSection() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               )}
             </svg>
-            <span>{apiKeyOk ? 'IA ativa — Gemini 2.5 Flash-Lite conectado' : 'Configure VITE_GEMINI_API_KEY no .env e reinicie o servidor'}</span>
+            <span>{apiKeyOk ? `IA ativa — ${AI_MODEL_LABEL} conectado` : 'Configure OMNIROUTE_API_KEY no .env.local e reinicie o servidor'}</span>
           </div>
         )}
 

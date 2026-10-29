@@ -30,7 +30,7 @@
 
 **Cacho's Tools — Suite do Professor** é uma aplicação web **100% client-side** (não há backend, API routes nem banco de dados) que reúne ferramentas para um professor do IFMS:
 
-- **Avaliar atividades de alunos** a partir das pastas baixadas do Moodle (HTML/CSS/JS, prints de tela ou projetos React/Vite), com nota automática por similaridade com um gabarito, detecção de plágio e avaliação opcional por IA (Google Gemini).
+- **Avaliar atividades de alunos** a partir das pastas baixadas do Moodle (HTML/CSS/JS, prints de tela ou projetos React/Vite), com nota automática por similaridade com um gabarito, detecção de plágio e avaliação opcional por IA (via gateway OmniRoute local).
 - **Automatizar o Moodle** (`presencial.ifms.edu.br`): coletar notas, lançar notas via CSV, criar aulas com vídeo do YouTube em vários cursos, clonar recursos entre cursos.
 - **Automatizar o Sistema Acadêmico do IFMS** (`academico.ifms.edu.br`): extrair o plano de ensino, preencher o diário, gerar e cadastrar avaliações, preencher a proposta de trabalho, lançar notas.
 
@@ -59,10 +59,13 @@ npm run lint
 **Variável de ambiente** (arquivo `.env.local`, ignorado pelo git):
 
 ```
-NEXT_PUBLIC_GEMINI_API_KEY=<sua chave do Google AI Studio>
+OMNIROUTE_BASE_URL=http://127.0.0.1:20128/v1
+OMNIROUTE_API_KEY=<chave criada no painel do OmniRoute>
+OMNIROUTE_MODEL=auto
+# OMNIROUTE_VISION_MODEL=<opcional, modelo com visão para os prints>
 ```
 
-Sem a chave, tudo funciona exceto as abas/botões de IA. Como a chave tem prefixo `NEXT_PUBLIC_`, ela vai embutida no bundle do navegador (ver [§14](#14-bugs-e-problemas-conhecidos)).
+Sem a chave, tudo funciona exceto as abas/botões de IA. A chave fica só no servidor (usada pela Route Handler `/api/ai`); o navegador recebe apenas `AI_ENABLED` e `AI_MODEL_LABEL`, definidos em `next.config.mjs`. Mudanças no `.env.local` exigem reiniciar o `npm run dev`.
 
 ---
 
@@ -112,7 +115,7 @@ cachos-tools/
 │       ├── htmlComparison.js   # Scores HTML/CSS/JS, conceitos, cores, diff
 │       ├── plagiarism.js       # Plágio entre alunos (código)
 │       ├── imageHash.js        # dHash perceptual + plágio visual + resize p/ IA
-│       ├── geminiAI.js         # Chamadas ao Gemini (texto e multimodal) + rate limit
+│       ├── aiClient.js         # Prompts de IA; envia texto/imagens para /api/ai (OmniRoute)
 │       ├── fileHandlers.js     # Leitura de pastas (File System Access API) e agrupamento por aluno
 │       └── csvExport.js        # CSV de scores do avaliador de código
 └── public/                     # Só os SVGs padrão do create-next-app (não usados)
@@ -246,7 +249,7 @@ Atalhos de teclado: `Esc` fecha, `←`/`→` navegam entre alunos (ignorados em 
 - Cada imagem recebe um **dHash** 8×8 (64 bits) via canvas ([imageHash.js](src/utils/imageHash.js)).
 - Plágio visual: para cada par de alunos, pega a **maior** similaridade entre todas as combinações de imagens (`1 − hamming/64`). Suspeito com ≥ 85, listado com ≥ 75.
 - Modal: galeria com miniaturas. PDFs abrem em iframe; outros documentos mostram aviso. Botão **"Formato Incorreto"** grava nota 20 e o comentário `"tipo de arquivo errado no envio era para enviar prints"`.
-- IA (Gemini Vision): redimensiona para 1024 px de largura (JPEG 0,85) e envia até 5 prints do aluno e até 3 imagens do gabarito. A resposta é lida no formato `NOTA: n` + `FEEDBACK:`. Se o aluno ainda não tiver nota manual, a nota da IA é **preenchida automaticamente**.
+- IA (modelo com visão via OmniRoute): redimensiona para 1024 px de largura (JPEG 0,85) e envia até 5 prints do aluno e até 3 imagens do gabarito. A resposta é lida no formato `NOTA: n` + `FEEDBACK:`. Se o aluno ainda não tiver nota manual, a nota da IA é **preenchida automaticamente**.
 - Não existe UI para carregar o gabarito neste modo (ver §14, A6).
 
 ### 6.4 Modo mobile (`/avaliador-mobile`)
@@ -277,11 +280,12 @@ Regras do "Baixar Notas":
 - Com **"Atividade em Dupla"** ligado, o aluno informado no campo *Dupla* recebe a mesma nota e o comentário `(Nota da dupla com <aluno>)`.
 - `;` nos comentários vira `,` e quebras de linha viram espaço.
 
-### 6.6 Integração com IA ([geminiAI.js](src/utils/geminiAI.js))
+### 6.6 Integração com IA ([aiClient.js](src/utils/aiClient.js) + [api/ai/route.js](src/app/api/ai/route.js))
 
-- Modelo: `gemini-2.5-flash-lite` (`GEMINI_MODEL`, linha 9). Endpoint `v1beta/models/{model}:generateContent?key=...`.
-- `temperature: 0.3`, `maxOutputTokens: 2048`.
-- Rate limit **no cliente**: no máximo 14 requisições por minuto (variável de módulo `requestTimestamps`). Se passar do limite, espera.
+- O navegador chama `POST /api/ai` com `{ parts: [{ text } | { image: dataUrl }] }`. A Route Handler converte para o formato da OpenAI e chama `{OMNIROUTE_BASE_URL}/chat/completions` com `Authorization: Bearer OMNIROUTE_API_KEY`.
+- Modelo: `OMNIROUTE_MODEL` (padrão `auto`, roteamento automático do OmniRoute). Requisições com imagem usam `OMNIROUTE_VISION_MODEL`, se definido.
+- `temperature: 0.3`, `max_tokens: 2048`.
+- Não há mais rate limit no cliente: limites de cota, fallback entre provedores e retries ficam com o OmniRoute.
 - Os prompts truncam o código (3000 caracteres por lado na avaliação, 2500 na análise de plágio) e pedem respostas em pt-BR com limite de palavras.
 - Funções: `evaluateWithAI`, `checkPlagiarismWithAI`, `evaluatePrintWithAI`, `checkPrintPlagiarismWithAI`, `evaluateMobileWithAI`.
 - Os resultados ficam em cache por aluno ou par nos contexts (`aiEvaluations`, `aiPlagiarism`, `printAi*`, `mobileAiEvaluations`) e não são refeitos enquanto a rota estiver montada.
@@ -435,7 +439,7 @@ Nada do avaliador é persistido: notas, comentários e resultados de IA ficam s�
 | Acadêmico IFMS | [academico-scripts.js](src/scripts/academico-scripts.js) | Caminhos relativos: `/administrativo/Avaliacoes/adicionar`, `/diario/<id>`, `#tabelaLote`, `a.edit_conteudo`, `.salvar_conteudo` |
 | IDs de etapa/tipo de avaliação | `ETAPAS`, `TIPOS`, `TIPO_LABELS`, `ETAPA_LABELS` em gerador-avaliacoes **e** preenchedor-avaliacoes (duplicado) | Parcial 1=176, Rec 1=179, Parcial 2=177, Rec 2=178; tipos 2–24 |
 | IDs de técnica/recurso de ensino | `TECNICA_MAP/LABELS`, `RECURSO_MAP/LABELS` em preenchedor-proposta | Expositiva=1, Material impresso=19, Projetor=15… |
-| Google Gemini | [geminiAI.js](src/utils/geminiAI.js) | `gemini-2.5-flash-lite`, 14 RPM |
+| OmniRoute (gateway de IA) | [api/ai/route.js](src/app/api/ai/route.js) | `http://127.0.0.1:20128/v1`, modelo `auto` |
 | StackBlitz | `@stackblitz/sdk` `embedProject` | template `create-react-app` |
 | YouTube | Criador de Aulas | `https://www.youtube.com/embed/<id>?rel=0` |
 
@@ -489,7 +493,6 @@ Encontrados durante a análise. Os marcados com ✅ foram **reproduzidos** (scri
 | B5 | **Subtítulo das páginas não aparece**: 11 páginas passam `description="…"` para `PageHeader`, que só aceita `subtitle` | `grep -rl 'description="' src/app` |
 | B6 | **Penalidade de atraso diferente** nas duas versões do preenchedor Moodle: app = 5 pontos/dia, só dias inteiros ([moodle-scripts.js:571](src/scripts/moodle-scripts.js#L571)); `moodle_preecher.js` = 0,5/dia, arredondando frações para cima ([moodle_preecher.js:172](moodle_preecher.js#L172)). Decidir qual é a regra certa e apagar ou alinhar o arquivo da raiz |  |
 | B7 | **Associação de nomes por substring** (preenchedores do Moodle e do Acadêmico): "Ana" casa com "Mariana", e um nome vazio no Moodle casa com o primeiro do CSV. Pode lançar a nota no aluno errado sem aviso | `findGradeForStudent` em [moodle-scripts.js:626](src/scripts/moodle-scripts.js#L626); [academico-scripts.js:240](src/scripts/academico-scripts.js#L240) |
-| B8 | Mensagens mandam configurar **`VITE_GEMINI_API_KEY`**, mas a variável real é `NEXT_PUBLIC_GEMINI_API_KEY` | [UploadSection.jsx:136](src/components/avaliador/UploadSection.jsx#L136), [MobileUploadSection.jsx:58](src/components/avaliador/MobileUploadSection.jsx#L58), comentário em [geminiAI.js:17](src/utils/geminiAI.js#L17) |
 | B9 | **Escape incompleto nos scripts do Criador de Aulas**: só escapa `` ` `` (HTML) e `'` (título). Um título ou HTML com `\` ou `${` gera script quebrado ou com interpolação indevida. Correção: injetar via `JSON.stringify` | [moodle-scripts.js:111-112](src/scripts/moodle-scripts.js#L111-L112), `:157-158` |
 | B10 | Preenchedor de Proposta: **editar "Início" não tem efeito** (o script não usa `inicio`). O preenchimento é por índice de linha, então uma tabela colada com número de linhas diferente da página desalinha tudo | [preenchedor-proposta/page.js:428](src/app/academico/preenchedor-proposta/page.js#L428) |
 | B11 | `classifyAvaliacao`: "Atividades EAD" contém "atividade" e cai em **TRABALHO** antes de chegar no ramo `ead`, que fica inalcançável para essa descrição. O rótulo da prova termina em `"Os conteúdos da prova será"` (frase incompleta; confirmar se é intencional) | [preenchedor-proposta/page.js:153-172](src/app/academico/preenchedor-proposta/page.js#L153-L172) |
@@ -510,7 +513,7 @@ Encontrados durante a análise. Os marcados com ✅ foram **reproduzidos** (scri
 
 ### D. Segurança
 
-- **A chave do Gemini fica exposta no navegador** (`NEXT_PUBLIC_*` vai para o bundle e para a query string das requisições). Isso é aceitável para uso local e pessoal. **Não publique o app** (Vercel etc.) com a chave configurada; para isso, mova as chamadas para uma Route Handler/Server Action.
+- A chave do OmniRoute fica só no servidor (`/api/ai`). Mesmo assim, **não publique o app** com a IA ativa: `/api/ai` não tem autenticação, e qualquer pessoa com acesso ao app poderia usar sua cota do OmniRoute.
 - Os previews usam `sandbox="allow-scripts"` sem `allow-same-origin`, o que isola o código dos alunos.
 - O Criador de Aulas usa `dangerouslySetInnerHTML` com o título digitado pelo próprio usuário (risco apenas para o próprio usuário).
 
@@ -557,7 +560,7 @@ Encontrados durante a análise. Os marcados com ✅ foram **reproduzidos** (scri
 | Mudar faixas de conceito (A–F) ou cores | `getConcept`, `getConceptColor`, `getScoreColor` em [htmlComparison.js](src/utils/htmlComparison.js); `CONCEPT_COLORS` em [StudentCard.jsx](src/components/avaliador/StudentCard.jsx) |
 | Mudar o limiar de plágio | `detectPlagiarism(students, threshold=80)` em [plagiarism.js](src/utils/plagiarism.js); `detectPrintPlagiarism(students, threshold=85)` em [imageHash.js](src/utils/imageHash.js) |
 | Mudar a nota de plágio ou de entrega vazia (20) | `confirmPlagiarism` e `exportGradingCSV` em [GradingContext.jsx](src/contexts/GradingContext.jsx); botão "Formato Incorreto" em [PrintDetailModal.jsx](src/components/avaliador/PrintDetailModal.jsx) |
-| Trocar o modelo de IA ou os prompts | [geminiAI.js](src/utils/geminiAI.js) (`GEMINI_MODEL`, funções `evaluate*`/`check*`). Lembre de atualizar os textos "Gemini 2.5 Flash-Lite" nos componentes |
+| Trocar o modelo de IA ou os prompts | Modelo: `OMNIROUTE_MODEL` / `OMNIROUTE_VISION_MODEL` no `.env.local`. Prompts: funções `evaluate*`/`check*` em [aiClient.js](src/utils/aiClient.js) |
 | Mudar colunas do CSV de notas | `exportGradingCSV` **e** `processCSV` em `PREENCHEDOR_SCRIPT_MOODLE` (ver §10) |
 | Mudar a penalidade de atraso | `PREENCHEDOR_SCRIPT_MOODLE` em [moodle-scripts.js](src/scripts/moodle-scripts.js) (~linha 571) |
 | Mudar o calendário padrão de avaliações | `generateAvaliacoes` em [gerador-avaliacoes/page.js](src/app/academico/gerador-avaliacoes/page.js) |
