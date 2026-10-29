@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { usePrint } from '@/contexts/PrintContext';
 import { useApp } from '@/contexts/AppContext';
 import { useGrading } from '@/contexts/GradingContext';
 import { evaluatePrintWithAI, checkPrintPlagiarismWithAI, isAIAvailable } from '@/utils/geminiAI';
 import { resizeImageForAI } from '@/utils/imageHash';
 import ReactMarkdown from 'react-markdown';
+import GradingFields from './GradingFields';
 
 const TABS = [
   { id: 'preview', label: 'Preview' },
@@ -24,7 +25,7 @@ export default function PrintDetailModal() {
   } = usePrint();
 
   const { gabaritoHTML, gabaritoCSS, gabaritoJS } = useApp();
-  const { getGrading, setGrade, setComment, setDupla, confirmPlagiarism, allowPairs } = useGrading();
+  const { getGrading, setGrade, confirmPlagiarism } = useGrading();
 
   const [activeTab, setActiveTab] = useState('preview');
   const [aiLoading, setAiLoading] = useState(false);
@@ -34,55 +35,17 @@ export default function PrintDetailModal() {
   const [currentMediaIdx, setCurrentMediaIdx] = useState(0);
   const [currentGabIdx, setCurrentGabIdx] = useState(0);
 
-  // Grading local state + debounce
-  const [localNota, setLocalNota] = useState('');
-  const [localComentario, setLocalComentario] = useState('');
-  const [localDupla, setLocalDupla] = useState('');
-  const notaTimerRef = useRef(null);
-  const comentarioTimerRef = useRef(null);
-  const duplaTimerRef = useRef(null);
-
   const s = selectedPrintStudent;
 
-  // Sync local state when student changes
+  // Reset view when student changes (grading fields reset themselves via key)
   useEffect(() => {
     if (s) {
-      const g = getGrading(s.name);
-      setLocalNota(g.nota !== '' ? String(g.nota) : '');
-      setLocalComentario(g.comentario || '');
-      setLocalDupla(g.dupla || '');
       setCurrentMediaIdx(0);
       setCurrentGabIdx(0);
       setActiveTab('preview');
       setAiError(null);
     }
-  }, [s, getGrading]);
-
-  const handleNotaChange = useCallback((val) => {
-    if (val === '' || (/^\d{0,3}$/.test(val) && Number(val) <= 100)) {
-      setLocalNota(val);
-      if (notaTimerRef.current) clearTimeout(notaTimerRef.current);
-      notaTimerRef.current = setTimeout(() => {
-        if (s) setGrade(s.name, val === '' ? '' : Number(val));
-      }, 600);
-    }
-  }, [s, setGrade]);
-
-  const handleComentarioChange = useCallback((val) => {
-    setLocalComentario(val);
-    if (comentarioTimerRef.current) clearTimeout(comentarioTimerRef.current);
-    comentarioTimerRef.current = setTimeout(() => {
-      if (s) setComment(s.name, val);
-    }, 800);
-  }, [s, setComment]);
-
-  const handleDuplaChange = useCallback((val) => {
-    setLocalDupla(val);
-    if (duplaTimerRef.current) clearTimeout(duplaTimerRef.current);
-    duplaTimerRef.current = setTimeout(() => {
-      if (s) setDupla(s.name, val);
-    }, 800);
-  }, [s, setDupla]);
+  }, [s]);
 
   const closeModal = useCallback(() => setSelectedPrintStudent(null), [setSelectedPrintStudent]);
 
@@ -110,6 +73,7 @@ export default function PrintDetailModal() {
   useEffect(() => {
     const h = (e) => {
       if (!s) return;
+      if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       if (e.key === 'ArrowLeft') navigateStudent(-1);
       if (e.key === 'ArrowRight') navigateStudent(1);
     };
@@ -149,10 +113,7 @@ export default function PrintDetailModal() {
       // Auto-fill grade if IA provided one and there's no manual grade
       if (result.nota !== null) {
         const g = getGrading(s.name);
-        if (g.nota === '') {
-          setGrade(s.name, result.nota);
-          setLocalNota(String(result.nota));
-        }
+        if (g.nota === '') setGrade(s.name, result.nota);
       }
     } catch (err) {
       setAiError(err.message);
@@ -201,53 +162,12 @@ export default function PrintDetailModal() {
           </div>
           {/* Grading inputs */}
           <div className="flex items-center gap-4 shrink-0">
-            <button
-              className="px-3 py-1.5 border border-rose-500 text-rose-600 dark:text-rose-400 hover:bg-rose-500 hover:text-white rounded-lg text-xs font-bold transition-colors"
-              onClick={() => {
-                const msg = "tipo de arquivo errado no envio era para enviar prints";
-                setGrade(s.name, 20);
-                setLocalNota('20');
-                setComment(s.name, msg);
-                setLocalComentario(msg);
-              }}
-              title="Dar nota 20 por envio incorreto"
-            >
-              Formato Incorreto
-            </button>
-            <div className="flex flex-col gap-1">
-              <label className="text-[0.65rem] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Nota (0-100)</label>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                className="px-2 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg focus:ring-2 focus:ring-fuchsia-500 outline-none w-20 text-center font-bold text-base tabular-nums text-slate-800 dark:text-slate-200"
-                placeholder="—"
-                value={localNota}
-                onChange={e => handleNotaChange(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-[0.65rem] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Comentário</label>
-              <input
-                type="text"
-                className="px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg focus:ring-2 focus:ring-fuchsia-500 outline-none w-64 text-sm text-slate-800 dark:text-slate-200"
-                placeholder="Observação..."
-                value={localComentario}
-                onChange={e => handleComentarioChange(e.target.value)}
-              />
-            </div>
-            {allowPairs && (
-              <div className="flex flex-col gap-1 border-l border-slate-200 dark:border-slate-800 pl-4 ml-1">
-                <label className="text-[0.65rem] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider">Dupla</label>
-                <input
-                  type="text"
-                  className="px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-sky-300 dark:border-sky-800/50 rounded-lg focus:ring-2 focus:ring-sky-500 outline-none w-40 text-sm text-slate-800 dark:text-slate-200"
-                  placeholder="Nome do parceiro..."
-                  value={localDupla}
-                  onChange={e => handleDuplaChange(e.target.value)}
-                />
-              </div>
-            )}
+            <GradingFields
+              key={s.name}
+              studentName={s.name}
+              accent="fuchsia"
+              wrongFormatMessage="tipo de arquivo errado no envio era para enviar prints"
+            />
             <button className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition-colors ml-2" onClick={closeModal}>✕</button>
           </div>
         </div>

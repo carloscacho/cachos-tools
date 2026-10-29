@@ -5,6 +5,7 @@ import {
   readFileText, collectMobileFiles, groupMobileFilesByStudent,
   hasDirectoryPicker, readFileAsDataUrl
 } from '@/utils/fileHandlers';
+import { detectCodePlagiarism } from '@/utils/codePlagiarism';
 
 const MobileContext = createContext(null);
 
@@ -20,6 +21,7 @@ export function MobileProvider({ children }) {
   const [mobileFolderName, setMobileFolderName] = useState('');
   const [selectedMobileStudent, setSelectedMobileStudent] = useState(null);
   const [mobileAiEvaluations, setMobileAiEvaluations] = useState({});
+  const [mobilePlagiarism, setMobilePlagiarism] = useState([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState({ current: 0, total: 0, text: '' });
 
@@ -77,6 +79,15 @@ export function MobileProvider({ children }) {
         await new Promise(r => setTimeout(r, 0));
       }
 
+      setProgress({ current: studentNames.length, total: studentNames.length, text: 'Verificando plágio entre projetos...' });
+      await new Promise(r => setTimeout(r, 0));
+      try {
+        setMobilePlagiarism(detectCodePlagiarism(students));
+      } catch (err) {
+        console.error('Erro na detecção de plágio:', err);
+        setMobilePlagiarism([]);
+      }
+
       setMobileStudents(students);
       setProgress({ current: studentNames.length, total: studentNames.length, text: 'Concluído!' });
       setTimeout(() => setIsProcessing(false), 1200);
@@ -92,12 +103,18 @@ export function MobileProvider({ children }) {
     setMobileAiEvaluations(prev => ({ ...prev, [studentName]: result }));
   }, []);
 
+  const countMobilePlagiarismAlerts = useCallback((studentName) => {
+    return mobilePlagiarism.filter(
+      r => r.isSuspect && (r.studentA === studentName || r.studentB === studentName)
+    ).length;
+  }, [mobilePlagiarism]);
+
   const value = {
     mobileStudents, mobileFolders, mobileFolderName,
-    selectedMobileStudent, mobileAiEvaluations,
+    selectedMobileStudent, mobileAiEvaluations, mobilePlagiarism,
     isProcessing, progress,
     setSelectedMobileStudent,
-    loadMobileStudents, addMobileAiEvaluation,
+    loadMobileStudents, addMobileAiEvaluation, countMobilePlagiarismAlerts,
   };
 
   return <MobileContext.Provider value={value}>{children}</MobileContext.Provider>;

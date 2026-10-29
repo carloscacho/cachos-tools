@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useApp } from '@/contexts/AppContext';
-import { useGrading } from '@/contexts/GradingContext';
 import {
   getConcept, getScoreColor,
   extractTagsDFS, countOcc,
@@ -14,6 +13,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import ReactMarkdown from 'react-markdown';
 import PlagiarismReport from './PlagiarismReport';
+import GradingFields from './GradingFields';
 
 const TABS = [
   { id: 'preview', label: 'Preview' },
@@ -79,8 +79,6 @@ export default function DetailModal() {
     aiEnabled, aiEvaluations, addAiEvaluation,
     plagiarismResults, students,
   } = useApp();
-  const { getGrading, setGrade, setComment, setDupla, allowPairs } = useGrading();
-
   const [activeTab, setActiveTab] = useState('preview');
   
   // Selection states for Preview
@@ -93,53 +91,6 @@ export default function DetailModal() {
 
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState(null);
-
-  // Grading local state + debounce
-  const [localNota, setLocalNota] = useState('');
-  const [localComentario, setLocalComentario] = useState('');
-  const [localDupla, setLocalDupla] = useState('');
-  const notaTimerRef = useRef(null);
-  const comentarioTimerRef = useRef(null);
-  const duplaTimerRef = useRef(null);
-  const notaRef = useRef(null);
-  const comentarioRef = useRef(null);
-
-  // Sync local state when student changes
-  useEffect(() => {
-    if (selectedStudent) {
-      const g = getGrading(selectedStudent.name);
-      setLocalNota(g.nota !== '' ? String(g.nota) : '');
-      setLocalComentario(g.comentario || '');
-      setLocalDupla(g.dupla || '');
-    }
-  }, [selectedStudent, getGrading]);
-
-  const handleNotaChange = useCallback((val) => {
-    // Allow empty or numbers 0-100
-    if (val === '' || (/^\d{0,3}$/.test(val) && Number(val) <= 100)) {
-      setLocalNota(val);
-      if (notaTimerRef.current) clearTimeout(notaTimerRef.current);
-      notaTimerRef.current = setTimeout(() => {
-        if (selectedStudent) setGrade(selectedStudent.name, val === '' ? '' : Number(val));
-      }, 600);
-    }
-  }, [selectedStudent, setGrade]);
-
-  const handleComentarioChange = useCallback((val) => {
-    setLocalComentario(val);
-    if (comentarioTimerRef.current) clearTimeout(comentarioTimerRef.current);
-    comentarioTimerRef.current = setTimeout(() => {
-      if (selectedStudent) setComment(selectedStudent.name, val);
-    }, 800);
-  }, [selectedStudent, setComment]);
-
-  const handleDuplaChange = useCallback((val) => {
-    setLocalDupla(val);
-    if (duplaTimerRef.current) clearTimeout(duplaTimerRef.current);
-    duplaTimerRef.current = setTimeout(() => {
-      if (selectedStudent) setDupla(selectedStudent.name, val);
-    }, 800);
-  }, [selectedStudent, setDupla]);
 
   // Synced scrolling refs
   const codeLeftRef = useRef(null);
@@ -333,48 +284,7 @@ export default function DetailModal() {
           </div>
           {/* Grading inputs */}
           <div className="flex items-center gap-4 shrink-0">
-            <div className="flex flex-col gap-1">
-              <label className="text-[0.65rem] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Nota (0-100)</label>
-              <input
-                ref={notaRef}
-                type="number"
-                min="0"
-                max="100"
-                className="px-2 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none w-20 text-center font-bold text-base tabular-nums text-slate-800 dark:text-slate-200"
-                placeholder="—"
-                value={localNota}
-                onChange={e => handleNotaChange(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Tab' && !e.shiftKey) {
-                    e.preventDefault();
-                    if (comentarioRef.current) comentarioRef.current.focus();
-                  }
-                }}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-[0.65rem] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Comentário</label>
-              <input
-                ref={comentarioRef}
-                type="text"
-                className="px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none w-64 text-sm text-slate-800 dark:text-slate-200"
-                placeholder="Observação..."
-                value={localComentario}
-                onChange={e => handleComentarioChange(e.target.value)}
-              />
-            </div>
-            {allowPairs && (
-              <div className="flex flex-col gap-1 border-l border-slate-200 dark:border-slate-800 pl-4 ml-1">
-                <label className="text-[0.65rem] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider">Dupla</label>
-                <input
-                  type="text"
-                  className="px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-sky-300 dark:border-sky-800/50 rounded-lg focus:ring-2 focus:ring-sky-500 outline-none w-40 text-sm text-slate-800 dark:text-slate-200"
-                  placeholder="Nome do parceiro..."
-                  value={localDupla}
-                  onChange={e => handleDuplaChange(e.target.value)}
-                />
-              </div>
-            )}
+            <GradingFields key={s.name} studentName={s.name} accent="indigo" />
             <button className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition-colors ml-2" onClick={closeModal}>✕</button>
           </div>
         </div>

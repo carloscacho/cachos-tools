@@ -1,6 +1,7 @@
 'use client';
 
 import { useMobile } from '@/contexts/MobileContext';
+import { useGrading } from '@/contexts/GradingContext';
 
 const FILE_TYPE_ICONS = {
   app: { emoji: '📱', label: 'App', color: 'text-violet-500 dark:text-violet-400' },
@@ -14,8 +15,11 @@ const FILE_TYPE_ICONS = {
 };
 
 export default function MobileStudentCard({ student, index }) {
-  const { setSelectedMobileStudent, mobileAiEvaluations } = useMobile();
+  const { setSelectedMobileStudent, mobileAiEvaluations, countMobilePlagiarismAlerts } = useMobile();
+  const { getGrading } = useGrading();
 
+  const plagCount = countMobilePlagiarismAlerts(student.name);
+  const grading = getGrading(student.name);
   const aiResult = mobileAiEvaluations[student.name];
   const nota = aiResult?.nota;
   const errorCount = aiResult?.errors?.filter(e => e.severity === 'error')?.length || 0;
@@ -67,6 +71,17 @@ export default function MobileStudentCard({ student, index }) {
             {warningCount > 0 && (
               <span className="px-1.5 py-0.5 rounded text-[10px] font-bold border bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800 flex items-center gap-1" title={`${warningCount} aviso(s)`}>
                 ⚠ {warningCount}
+              </span>
+            )}
+            {grading.plagio && (
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold border bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-900/30 dark:text-rose-400 dark:border-rose-800">
+                Plágio
+              </span>
+            )}
+            {plagCount > 0 && !grading.plagio && (
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold border bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800 animate-pulse flex items-center gap-1" title={`${plagCount} suspeita(s) de plágio`}>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                {plagCount}
               </span>
             )}
           </div>
