@@ -11,6 +11,20 @@ import {
 
 const AppContext = createContext(null);
 
+/**
+ * Ordena entries de código: index.html primeiro, depois reset.css, depois alfabético.
+ * Gabarito e alunos precisam da mesma ordem, pois a concatenação afeta os scores.
+ */
+function compareCodeEntries(a, b) {
+  const aName = a.file.name.toLowerCase();
+  const bName = b.file.name.toLowerCase();
+  if (aName === 'index.html') return -1;
+  if (bName === 'index.html') return 1;
+  if (aName.includes('reset.css')) return -1;
+  if (bName.includes('reset.css')) return 1;
+  return aName.localeCompare(bName);
+}
+
 export function useApp() {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used within AppProvider');
@@ -60,15 +74,7 @@ export function AppProvider({ children }) {
         let htmlFiles = [];
 
         // Ordenar para garantir que index.html e reset.css fiquem primeiro
-        entries.sort((a, b) => {
-          const aName = a.file.name.toLowerCase();
-          const bName = b.file.name.toLowerCase();
-          if (aName === 'index.html') return -1;
-          if (bName === 'index.html') return 1;
-          if (aName.includes('reset.css')) return -1;
-          if (bName.includes('reset.css')) return 1;
-          return aName.localeCompare(bName);
-        });
+        entries.sort(compareCodeEntries);
 
         for (const entry of entries) {
           const content = await readFileText(entry.file);
@@ -192,15 +198,7 @@ export function AppProvider({ children }) {
       let htmlFiles = [];
 
       // Ordenar arquivos do aluno
-      studentData.rawEntries.sort((a, b) => {
-        const aName = a.file.name.toLowerCase();
-        const bName = b.file.name.toLowerCase();
-        if (aName === 'index.html') return -1;
-        if (bName === 'index.html') return 1;
-        if (aName.includes('reset.css')) return -1;
-        if (bName.includes('reset.css')) return 1;
-        return aName.localeCompare(bName);
-      });
+      studentData.rawEntries.sort(compareCodeEntries);
 
       for (const entry of studentData.rawEntries) {
         const content = await readFileText(entry.file);

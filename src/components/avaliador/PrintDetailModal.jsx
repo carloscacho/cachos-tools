@@ -14,27 +14,6 @@ const TABS = [
   { id: 'ai', label: 'Avaliação IA' },
 ];
 
-/**
- * Build full HTML document combining HTML + CSS + JS for iframe preview.
- */
-function buildFullPreview(html, css, js) {
-  if (!html && !css && !js) return '<p>Sem conteúdo</p>';
-  const hasHtmlTag = html && /<html/i.test(html);
-  if (hasHtmlTag) {
-    let doc = html;
-    if (css) {
-      const styleTag = `<style>\n${css}\n</style>`;
-      doc = /<\/head>/i.test(doc) ? doc.replace(/<\/head>/i, `${styleTag}\n</head>`) : styleTag + '\n' + doc;
-    }
-    if (js) {
-      const scriptTag = `<script>\n${js}\n</script>`;
-      doc = /<\/body>/i.test(doc) ? doc.replace(/<\/body>/i, `${scriptTag}\n</body>`) : doc + '\n' + scriptTag;
-    }
-    return doc;
-  }
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8">${css ? `<style>${css}</style>` : ''}</head><body>${html || ''}${js ? `<script>${js}</script>` : ''}</body></html>`;
-}
-
 export default function PrintDetailModal() {
   const {
     selectedPrintStudent, setSelectedPrintStudent,
