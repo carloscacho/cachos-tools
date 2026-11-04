@@ -82,24 +82,27 @@ export function GradingProvider({ children }) {
     });
   }, []);
 
-  const exportGradingCSV = useCallback((students, folderName = '') => {
+  /**
+   * Monta as linhas finais de notas (pastas vazias, duplas, ordenação).
+   * Retorna [{ nome, nota: string, comentario: string, plagio: boolean }].
+   */
+  const buildGradingRows = useCallback((students) => {
     const allRows = new Map();
-    const cleanComment = (str) => String(str || '').replace(/;/g, ',').replace(/\n/g, ' ');
 
     // 1. First pass: regular grades
     for (const s of students) {
       const g = gradings[s.name] || { nota: '', comentario: '', plagio: false, dupla: '' };
-      let nota = g.nota !== '' ? g.nota : '';
-      let comentario = cleanComment(g.comentario);
-      let plagio = g.plagio ? 'sim' : 'não';
+      let nota = g.nota !== '' && g.nota != null ? String(g.nota) : '';
+      let comentario = String(g.comentario || '');
+      let plagio = !!g.plagio;
 
       if (s.isEmpty && nota === '') {
         nota = '20';
         comentario = 'era para enviar o codigo';
-        plagio = 'não';
+        plagio = false;
       }
 
-      allRows.set(s.name, `${s.name};${nota};${comentario};${plagio}`);
+      allRows.set(s.name, { nome: s.name, nota, comentario, plagio });
     }
 
     // 2. Second pass: apply duplas
@@ -108,25 +111,27 @@ export function GradingProvider({ children }) {
         const g = gradings[s.name];
         if (g && g.dupla && g.dupla.trim() !== '') {
           const duplaName = g.dupla.trim();
-          let nota = g.nota !== '' ? g.nota : '';
-          let comentario = cleanComment(g.comentario);
-          let plagio = g.plagio ? 'sim' : 'não';
+          const nota = g.nota !== '' && g.nota != null ? String(g.nota) : '';
+          const comentario = String(g.comentario || '');
           const duplaComentario = comentario ? `${comentario} (Nota da dupla com ${s.name})` : `Nota da dupla com ${s.name}`;
-          
-          allRows.set(duplaName, `${duplaName};${nota};${duplaComentario};${plagio}`);
+
+          allRows.set(duplaName, { nome: duplaName, nota, comentario: duplaComentario, plagio: !!g.plagio });
         }
       }
     }
 
     // Sort alphabetically by name
-    const sortedRows = Array.from(allRows.values()).sort((a, b) => {
-      const nameA = a.split(';')[0];
-      const nameB = b.split(';')[0];
-      return nameA.localeCompare(nameB);
-    });
+    return Array.from(allRows.values()).sort((a, b) => a.nome.localeCompare(b.nome));
+  }, [gradings, allowPairs]);
+
+  const exportGradingCSV = useCallback((students, folderName = '') => {
+    const cleanComment = (str) => String(str || '').replace(/;/g, ',').replace(/\n/g, ' ');
+    const rows = buildGradingRows(students).map(r =>
+      `${r.nome};${r.nota};${cleanComment(r.comentario)};${r.plagio ? 'sim' : 'não'}`
+    );
 
     const header = 'nome;nota;comentario;plagio';
-    const csv = [header, ...sortedRows].join('\r\n');
+    const csv = [header, ...rows].join('\r\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -135,7 +140,7 @@ export function GradingProvider({ children }) {
     a.download = `notas_${namePrefix}${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [gradings]);
+  }, [buildGradingRows]);
 
   const value = {
     gradings,
@@ -146,6 +151,7 @@ export function GradingProvider({ children }) {
     setComment,
     setDupla,
     confirmPlagiarism,
+    buildGradingRows,
     exportGradingCSV,
   };
 

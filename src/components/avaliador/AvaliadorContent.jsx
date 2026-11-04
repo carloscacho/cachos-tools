@@ -9,6 +9,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { getConcept } from '@/utils/htmlComparison';
 import { countPlagiarismAlerts } from '@/utils/plagiarism';
 import { exportCSV } from '@/utils/csvExport';
+import { buildPreenchedorScriptComNotas } from '@/scripts/moodle-scripts';
 import PageHeader from '@/components/layout/PageHeader';
 import UploadSection from '@/components/avaliador/UploadSection';
 import PrintUploadSection from '@/components/avaliador/PrintUploadSection';
@@ -26,7 +27,7 @@ export default function AvaliadorContent({ mode = 'code' }) {
   const { students, currentFilter, sortValue, searchQuery, setSearchQuery, plagiarismResults, codeFolders, codeFolderName, aiEnabled, setAiEnabled, useGabarito, setUseGabarito } = useApp();
   const { printStudents, printFolders, printFolderName, setPrintMode } = usePrint();
   const { mobileStudents, mobileFolders, mobileFolderName } = useMobile();
-  const { exportGradingCSV, allowPairs, setAllowPairs } = useGrading();
+  const { exportGradingCSV, buildGradingRows, allowPairs, setAllowPairs } = useGrading();
   const toast = useToast();
 
   useEffect(() => {
@@ -72,7 +73,8 @@ export default function AvaliadorContent({ mode = 'code' }) {
     toast.success('CSV exportado com sucesso!');
   };
 
-  const handleGradingExport = () => {
+  // Junta alunos de todos os avaliadores (código, prints, mobile) + pastas vazias, sem repetir
+  const collectAllStudents = () => {
     const codeList = students.map(s => ({ name: s.name }));
     const printList = printStudents.map(s => ({ name: s.name }));
     const mobileList = mobileStudents.map(s => ({ name: s.name }));
@@ -99,7 +101,12 @@ export default function AvaliadorContent({ mode = 'code' }) {
         allStudents.push(s);
       }
     }
-    
+
+    return allStudents;
+  };
+
+  const handleGradingExport = () => {
+    const allStudents = collectAllStudents();
     if (allStudents.length === 0) {
       toast.warning('Nenhum aluno para exportar.');
       return;
@@ -107,6 +114,23 @@ export default function AvaliadorContent({ mode = 'code' }) {
     const activeFolderName = codeFolderName || printFolderName || mobileFolderName || '';
     exportGradingCSV(allStudents, activeFolderName);
     toast.success('Notas exportadas com sucesso!');
+  };
+
+  const handleCopyMoodleScript = () => {
+    const allStudents = collectAllStudents();
+    if (allStudents.length === 0) {
+      toast.warning('Nenhum aluno para exportar.');
+      return;
+    }
+    const rows = buildGradingRows(allStudents);
+    const comNota = rows.filter(r => r.nota !== '').length;
+    const script = buildPreenchedorScriptComNotas(rows);
+
+    navigator.clipboard.writeText(script).then(() => {
+      toast.success(`Script copiado com ${comNota} nota${comNota !== 1 ? 's' : ''}! Cole no console (F12) da página "Ver todos os envios" do Moodle com a Avaliação rápida ativa.`);
+    }).catch(() => {
+      toast.error('Erro ao copiar o script. Use "Baixar CSV" como alternativa.');
+    });
   };
 
   const getPageTitle = () => {
@@ -147,7 +171,7 @@ export default function AvaliadorContent({ mode = 'code' }) {
           </label>
 
           {mode === 'code' && (
-            <button className="px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg text-sm font-bold transition-colors flex items-center gap-2" onClick={handleExport}>
+            <button className="px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg text-sm font-bold transition-colors flex items-center gap-2" onClick={handleExport} title="Relatório completo da avaliação automática (scores e plágio)">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
               </svg>
@@ -155,12 +179,19 @@ export default function AvaliadorContent({ mode = 'code' }) {
             </button>
           )}
 
-          <button className="px-4 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-sm font-bold transition-colors shadow-sm flex items-center gap-2" onClick={handleGradingExport}>
+          <button className="px-3 py-1.5 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg text-sm font-bold transition-colors flex items-center gap-2" onClick={handleGradingExport} title="Baixar as notas em CSV (nome;nota;comentario;plagio)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" />
               <line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" />
             </svg>
-            Baixar Notas
+            Baixar CSV
+          </button>
+
+          <button className="px-4 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-sm font-bold transition-colors shadow-sm flex items-center gap-2" onClick={handleCopyMoodleScript} title="Copia o script do Moodle já com as notas. Basta colar no console da página de envios.">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            Copiar Script Moodle
           </button>
         </div>
       </PageHeader>

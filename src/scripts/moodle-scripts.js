@@ -438,6 +438,130 @@ export const COLLECTOR_SCRIPT = `(function() {
   }
 })();`;
 
+/**
+ * Núcleo compartilhado do preenchedor de notas do Moodle.
+ * Define fillMoodleFields(gradesMap), que retorna a quantidade de alunos
+ * preenchidos (ou null se a página não tiver a Avaliação Rápida ativa).
+ * gradesMap: Map<nomeNormalizado, { nota: string, comentario: string }>
+ */
+const PREENCHEDOR_CORE = `
+  function fillMoodleFields(gradesMap) {
+    let preenchidos = 0;
+    let naoEncontrados = [];
+
+    const userCells = document.querySelectorAll('.username');
+
+    if (userCells.length === 0) {
+      alert('Nenhum aluno encontrado na página. A "Avaliação Rápida" está ativada no fim da página?');
+      return null;
+    }
+
+    userCells.forEach(cell => {
+      const row = cell.closest('tr');
+      if (!row) return;
+
+      const aTag = cell.querySelector('a');
+      let studentName = '';
+      if (aTag) {
+        const clone = aTag.cloneNode(true);
+        const spanInitials = clone.querySelector('.userinitials');
+        if (spanInitials) spanInitials.remove();
+
+        studentName = normalizeText(clone.textContent);
+      }
+
+      const gradeInput = row.querySelector('input.quickgrade[name^="quickgrade_"]');
+
+      if (gradeInput) {
+        const userIdMatch = gradeInput.name.match(/quickgrade_(\\d+)/);
+        const userId = userIdMatch ? userIdMatch[1] : null;
+
+        const commentInput = row.querySelector(\`textarea[name="quickgrade_comments_\${userId}"]\`);
+
+        const data = findGradeForStudent(studentName, gradesMap);
+
+        if (data) {
+          let finalNota = String(data.nota ?? '');
+          let finalComentario = String(data.comentario ?? '');
+
+          const lateDiv = row.querySelector('.latesubmission');
+          if (lateDiv && finalNota !== '') {
+            const lateText = lateDiv.textContent.trim();
+            const dayMatch = lateText.match(/(\\d+)\\s*dia/);
+            let atrasoDias = dayMatch ? parseInt(dayMatch[1], 10) : 0;
+
+            if (atrasoDias > 0) {
+              let notaNum = parseFloat(finalNota.replace(',', '.'));
+              if (!isNaN(notaNum)) {
+                const penalty = atrasoDias * 5;
+                notaNum = Math.max(0, notaNum - penalty);
+
+                finalNota = notaNum.toString().replace('.', ',');
+                const penaltyMsg = \`[Penalidade de atraso: \${lateText} -> Desconto de -\${penalty.toString().replace('.', ',')} pontos]\`;
+
+                if (finalComentario) {
+                  finalComentario += \`\\n\${penaltyMsg}\`;
+                } else {
+                  finalComentario = penaltyMsg;
+                }
+              }
+            }
+          }
+
+          if (finalNota !== '') {
+            gradeInput.value = finalNota;
+          }
+
+          if (commentInput && finalComentario !== '') {
+            commentInput.value = finalComentario;
+          }
+
+          gradeInput.dispatchEvent(new Event('change', { bubbles: true }));
+          if (commentInput) commentInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+          preenchidos++;
+        } else {
+          naoEncontrados.push(studentName);
+        }
+      }
+    });
+
+    console.log('✅ Alunos preenchidos com sucesso:', preenchidos);
+    if (naoEncontrados.length > 0) {
+      console.warn('⚠️ Alunos listados na tela, mas não encontrados nas notas:', naoEncontrados);
+    }
+
+    setTimeout(() => {
+      alert(\`Foram preenchidas as notas de \${preenchidos} alunos!\\n\\nLembre-se de rolar a página até o final e clicar no botão "Salvar todas as avaliações rápidas" do Moodle para gravar definitivamente as notas.\`);
+    }, 500);
+
+    return preenchidos;
+  }
+
+  function normalizeText(text) {
+    if (!text) return '';
+    return text
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\\u0300-\\u036f]/g, "");
+  }
+
+  function findGradeForStudent(moodleName, gradesMap) {
+    if (gradesMap.has(moodleName)) {
+      return gradesMap.get(moodleName);
+    }
+
+    for (const [csvName, data] of gradesMap.entries()) {
+      if (moodleName.includes(csvName) || csvName.includes(moodleName)) {
+        return data;
+      }
+    }
+
+    return null;
+  }
+`;
+
 export const PREENCHEDOR_SCRIPT_MOODLE = `(function() {
   if (document.getElementById('moodle-auto-grader-btn')) {
     alert('O botão de Carregar CSV já está na tela!');
@@ -479,7 +603,7 @@ export const PREENCHEDOR_SCRIPT_MOODLE = `(function() {
   btn.style.borderRadius = '5px';
   btn.style.cursor = 'pointer';
   btn.style.fontWeight = 'bold';
-  
+
   btn.onclick = () => fileInput.click();
 
   uiContainer.appendChild(fileInput);
@@ -506,7 +630,7 @@ export const PREENCHEDOR_SCRIPT_MOODLE = `(function() {
     }
 
     const gradesMap = new Map();
-    
+
     for (let i = 1; i < lines.length; i++) {
       const parts = lines[i].split(';');
       if (parts.length >= 3) {
@@ -517,123 +641,34 @@ export const PREENCHEDOR_SCRIPT_MOODLE = `(function() {
       }
     }
 
-    fillMoodleFields(gradesMap);
-  }
-
-  function fillMoodleFields(gradesMap) {
-    let preenchidos = 0;
-    let naoEncontrados = [];
-
-    const userCells = document.querySelectorAll('.username');
-
-    if (userCells.length === 0) {
-      alert('Nenhum aluno encontrado na página. A "Avaliação Rápida" está ativada no fim da página?');
-      return;
+    const preenchidos = fillMoodleFields(gradesMap);
+    if (preenchidos !== null) {
+      btn.textContent = \`Sucesso! (\${preenchidos} lançados)\`;
+      btn.style.background = '#007bff';
     }
-
-    userCells.forEach(cell => {
-      const row = cell.closest('tr');
-      if (!row) return;
-
-      const aTag = cell.querySelector('a');
-      let studentName = '';
-      if (aTag) {
-        const clone = aTag.cloneNode(true);
-        const spanInitials = clone.querySelector('.userinitials');
-        if (spanInitials) spanInitials.remove();
-        
-        studentName = normalizeText(clone.textContent);
-      }
-
-      const gradeInput = row.querySelector('input.quickgrade[name^="quickgrade_"]');
-      
-      if (gradeInput) {
-        const userIdMatch = gradeInput.name.match(/quickgrade_(\\d+)/);
-        const userId = userIdMatch ? userIdMatch[1] : null;
-
-        const commentInput = row.querySelector(\`textarea[name="quickgrade_comments_\${userId}"]\`);
-
-        const data = findGradeForStudent(studentName, gradesMap);
-
-        if (data) {
-          let finalNota = data.nota;
-          let finalComentario = data.comentario;
-
-          const lateDiv = row.querySelector('.latesubmission');
-          if (lateDiv && finalNota !== '') {
-            const lateText = lateDiv.textContent.trim();
-            const dayMatch = lateText.match(/(\\d+)\\s*dia/);
-            let atrasoDias = dayMatch ? parseInt(dayMatch[1], 10) : 0;
-
-            if (atrasoDias > 0) {
-              let notaNum = parseFloat(finalNota.replace(',', '.'));
-              if (!isNaN(notaNum)) {
-                const penalty = atrasoDias * 5;
-                notaNum = Math.max(0, notaNum - penalty);
-                
-                finalNota = notaNum.toString().replace('.', ',');
-                const penaltyMsg = \`[Penalidade de atraso: \${lateText} -> Desconto de -\${penalty.toString().replace('.', ',')} pontos]\`;
-                
-                if (finalComentario) {
-                  finalComentario += \`\\n\${penaltyMsg}\`;
-                } else {
-                  finalComentario = penaltyMsg;
-                }
-              }
-            }
-          }
-
-          if (finalNota !== '') {
-            gradeInput.value = finalNota;
-          }
-          
-          if (commentInput && finalComentario !== '') {
-            commentInput.value = finalComentario;
-          }
-
-          gradeInput.dispatchEvent(new Event('change', { bubbles: true }));
-          if (commentInput) commentInput.dispatchEvent(new Event('change', { bubbles: true }));
-
-          preenchidos++;
-        } else {
-          naoEncontrados.push(studentName);
-        }
-      }
-    });
-
-    btn.textContent = \`Sucesso! (\${preenchidos} lançados)\`;
-    btn.style.background = '#007bff';
-    
-    console.log('✅ Alunos preenchidos com sucesso:', preenchidos);
-    if (naoEncontrados.length > 0) {
-      console.warn('⚠️ Alunos listados na tela, mas não encontrados no CSV:', naoEncontrados);
-    }
-    
-    setTimeout(() => {
-      alert(\`Foram preenchidas as notas de \${preenchidos} alunos!\\n\\nLembre-se de rolar a página até o final e clicar no botão "Salvar todas as avaliações rápidas" do Moodle para gravar definitivamente as notas.\`);
-    }, 500);
   }
-
-  function normalizeText(text) {
-    if (!text) return '';
-    return text
-      .trim()
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\\u0300-\\u036f]/g, "");
-  }
-
-  function findGradeForStudent(moodleName, gradesMap) {
-    if (gradesMap.has(moodleName)) {
-      return gradesMap.get(moodleName);
-    }
-
-    for (const [csvName, data] of gradesMap.entries()) {
-      if (moodleName.includes(csvName) || csvName.includes(moodleName)) {
-        return data;
-      }
-    }
-
-    return null;
-  }
+${PREENCHEDOR_CORE}
 })();`;
+
+/**
+ * Gera um script de console que já contém as notas e preenche o Moodle
+ * assim que é colado (sem precisar carregar CSV).
+ * @param {{ nome: string, nota: string, comentario: string }[]} rows
+ */
+export function buildPreenchedorScriptComNotas(rows) {
+  const notas = rows.map(r => ({
+    nome: r.nome,
+    nota: String(r.nota ?? ''),
+    comentario: String(r.comentario ?? ''),
+  }));
+  const notasJson = JSON.stringify(notas, null, 2)
+    .replaceAll(String.fromCharCode(0x2028), '\\u2028')
+    .replaceAll(String.fromCharCode(0x2029), '\\u2029');
+
+  return `(function() {
+  const NOTAS = ${notasJson};
+${PREENCHEDOR_CORE}
+  const gradesMap = new Map(NOTAS.map(r => [normalizeText(r.nome), r]));
+  fillMoodleFields(gradesMap);
+})();`;
+}

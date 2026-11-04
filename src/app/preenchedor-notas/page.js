@@ -29,6 +29,16 @@ export default function PreenchedorNotasPage() {
 
       <div className="flex-1 p-6 max-w-4xl mx-auto w-full space-y-8">
         
+        {/* Atalho: script com notas embutidas */}
+        <div className="rounded-xl border border-violet-200 dark:border-violet-800/50 bg-violet-50 dark:bg-violet-900/20 p-4 text-sm text-violet-800 dark:text-violet-200">
+          <p className="font-bold">⚡ Atalho: sem CSV</p>
+          <p className="mt-1">
+            Nos avaliadores (Código, Prints e Mobile), clique em <strong>&quot;Copiar Script Moodle&quot;</strong>. O script já vai com as notas.
+            No Moodle, abra &quot;Ver todos os envios&quot; com a Avaliação rápida ativa, cole no console (F12) e aperte Enter. As notas são preenchidas na hora.
+            Depois, clique em &quot;Salvar todas as avaliações rápidas&quot;.
+          </p>
+        </div>
+
         {/* Passos e Ações */}
         <Card>
           <CardHeader icon="🪄" title="Como utilizar o preenchedor" subtitle="Siga os passos abaixo para carregar as notas no Moodle." />
