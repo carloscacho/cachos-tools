@@ -98,8 +98,20 @@ export function generateResourceCopierConsoleScript(courseIds, section) {
 }
 
 export function generateResourceCopierBookmarklet(courseIds, section) {
-  const script = generateResourceCopierConsoleScript(courseIds, section);
-  const minified = script.replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ').trim();
+  return toBookmarklet(generateResourceCopierConsoleScript(courseIds, section));
+}
+
+/**
+ * Converte um script de console em URL de favorito (bookmarklet).
+ * Remove apenas comentários de linha inteira — remover qualquer "//" quebrava
+ * URLs como "https://..." dentro do script. Os scripts usados aqui não podem
+ * ter comentários no fim da linha, pois as quebras de linha são colapsadas.
+ */
+export function toBookmarklet(script) {
+  const minified = script
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   return 'javascript:' + encodeURIComponent(minified);
 }
 
@@ -108,19 +120,16 @@ export function generateResourceCopierBookmarklet(courseIds, section) {
 // ============================================
 
 export function generateMoodleCreateScript(title, htmlContent) {
-  const cleanTitle = title.replace(/'/g, "\\'").replace(/\n/g, " ");
-  const cleanHtml = htmlContent.replace(/`/g, "\\`");
-  
   return `// Execute no console (F12) na página inicial de um curso no Moodle
 (async function() {
-  const courseId = window.location.href.match(/[?&]id=(\d+)/)?.[1] || document.body.className.match(/course-(\d+)/)?.[1];
+  const courseId = window.location.href.match(/[?&]id=(\\d+)/)?.[1] || document.body.className.match(/course-(\\d+)/)?.[1];
   if (!courseId) {
     alert("Não foi possível identificar o ID do curso. Certifique-se de estar na página inicial de um curso.");
     return;
   }
-  
-  const title = '${cleanTitle}';
-  const html = \`${cleanHtml}\`;
+
+  const title = ${jsString(title.replace(/\n/g, ' '))};
+  const html = ${jsString(htmlContent)};
   
   const BASE = 'https://presencial.ifms.edu.br';
   console.log('Obtendo formulário do curso ' + courseId + '...');
@@ -135,7 +144,7 @@ export function generateMoodleCreateScript(title, htmlContent) {
     const fd = new FormData(form);
     fd.set('name', title);
     fd.set('page[text]', html);
-    fd.set('display', '5'); // Mostrar na página do curso
+    fd.set('display', '5');
     fd.set('submitbutton2', 'Salvar e voltar ao curso');
     
     console.log('Enviando página...');
@@ -153,17 +162,21 @@ export function generateMoodleCreateScript(title, htmlContent) {
 })();`;
 }
 
+/** Literal JS seguro para embutir qualquer texto num script gerado. */
+function jsString(value) {
+  return JSON.stringify(String(value ?? ''))
+    .replaceAll(String.fromCharCode(0x2028), '\\u2028')
+    .replaceAll(String.fromCharCode(0x2029), '\\u2029');
+}
+
 export function generateDistributeConsoleScript(courseIds, section, title, htmlContent) {
-  const cleanTitle = title.replace(/'/g, "\\'").replace(/\n/g, " ");
-  const cleanHtml = htmlContent.replace(/`/g, "\\`");
-  
   return `// Cacho's Tools - Distribuição de Aulas
 // Execute no console do navegador (F12)
 (async function() {
   const courseIds = ${JSON.stringify(courseIds)};
-  const section = ${section};
-  const title = '${cleanTitle}';
-  const html = \`${cleanHtml}\`;
+  const section = ${Number(section) || 0};
+  const title = ${jsString(title.replace(/\n/g, ' '))};
+  const html = ${jsString(htmlContent)};
   
   const BASE = 'https://presencial.ifms.edu.br';
   
@@ -230,11 +243,311 @@ export function generateDistributeConsoleScript(courseIds, section, title, htmlC
 }
 
 export function generateChainBookmarkletScript(courseIds, section, title, htmlContent) {
-  const minified = generateDistributeConsoleScript(courseIds, section, title, htmlContent)
-    .replace(/\/\/.*$/gm, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return minified;
+  return toBookmarklet(generateDistributeConsoleScript(courseIds, section, title, htmlContent));
+}
+
+// ============================================
+// SEÇÕES (coletor + copiador)
+// ============================================
+
+/**
+ * Funções de DOM compartilhadas para localizar seções na página do curso.
+ * Funciona com Moodle 3.x (li#section-N) e 4.x (data-for="section" data-number).
+ * Ignora o índice lateral do curso (#courseindex).
+ */
+const SECTION_DOM_HELPERS = String.raw`
+  function sectionNumberOf(el) {
+    let n = el.getAttribute('data-number');
+    if (n === null) n = el.getAttribute('data-sectionnum');
+    if (n === null) {
+      const m = (el.id || '').match(/^section-(\d+)$/);
+      if (m) n = m[1];
+    }
+    const num = n === null ? NaN : parseInt(n, 10);
+    return isNaN(num) ? null : num;
+  }
+  const SECTION_SELECTOR = 'li.section[id^="section-"], li.course-section, li[data-for="section"]';
+  function listSections(doc) {
+    const out = new Map();
+    doc.querySelectorAll(SECTION_SELECTOR).forEach(function(el) {
+      if (el.closest('#courseindex, .courseindex, .drawer')) return;
+      const num = sectionNumberOf(el);
+      if (num === null || out.has(num)) return;
+      out.set(num, el);
+    });
+    return out;
+  }
+  function cleanSectionName(text) {
+    let name = String(text || '').replace(/\s+/g, ' ').trim();
+    const rep = name.match(/^Selecionar seção (.+?) Contrair Expandir \1(?: |$)/);
+    if (rep) return rep[1];
+    name = name.replace(/^Selecionar seção /, '');
+    const cut = name.indexOf(' Contrair Expandir ');
+    return cut > 0 ? name.slice(0, cut) : name;
+  }
+  function textWithoutHidden(node) {
+    const clone = node.cloneNode(true);
+    clone.querySelectorAll('.accesshide, .sr-only, .visually-hidden, .badge, button, .dropdown, .action-menu, .icons-collapse-expand, input, label').forEach(function(x) { x.remove(); });
+    return clone.textContent;
+  }
+  function sectionNameOf(el, num) {
+    let name = el.getAttribute('data-sectionname') || '';
+    if (!name.trim()) {
+      const nameEl = el.querySelector('h3.sectionname') || el.querySelector('.sectionname') || el.querySelector('[data-for="section_title"]');
+      if (nameEl) name = textWithoutHidden(nameEl);
+    }
+    if (!name.trim()) name = el.getAttribute('aria-label') || '';
+    name = cleanSectionName(name);
+    return name || (num === 0 ? 'Geral' : 'Seção ' + num);
+  }
+  function currentCourseId() {
+    const m = location.href.match(/[?&]id=(\d+)/) || document.body.className.match(/\bcourse-(\d+)\b/);
+    return m ? m[1] : '';
+  }
+`;
+
+/**
+ * Script de console/favorito que lê as seções (número + nome) da página do curso
+ * e copia um JSON para colar no Cacho's Tools.
+ */
+export const SECTION_COLLECTOR_SCRIPT = String.raw`// Cacho's Tools - Coletor de Seções
+// Execute na página inicial de uma disciplina no Moodle (course/view.php?id=...).
+(function() {
+` + SECTION_DOM_HELPERS + String.raw`
+  if (location.pathname.indexOf('/course/view.php') === -1) {
+    alert('Abra a página inicial da disciplina (course/view.php?id=...) e execute de novo.');
+    return;
+  }
+  const map = listSections(document);
+  if (map.size === 0) {
+    alert('Nenhuma seção encontrada nesta página.');
+    return;
+  }
+  const sections = Array.from(map.entries())
+    .sort(function(a, b) { return a[0] - b[0]; })
+    .map(function(e) { return { number: e[0], name: sectionNameOf(e[1], e[0]) }; });
+  const h1 = document.querySelector('.page-header-headings h1, #page-header h1, h1');
+  const payload = JSON.stringify({ type: 'cachos-sections', courseId: currentCourseId(), courseName: h1 ? h1.textContent.trim() : '', sections: sections });
+  const msg = sections.length + ' seções copiadas! Agora cole no Cacho\'s Tools.';
+  console.table(sections);
+  function fallback() {
+    if (typeof copy === 'function') {
+      copy(payload);
+      alert(msg);
+    } else {
+      window.prompt('Copie o texto abaixo (Ctrl+C) e cole no Cacho\'s Tools:', payload);
+    }
+  }
+  if (navigator.clipboard && document.hasFocus()) {
+    navigator.clipboard.writeText(payload).then(function() { alert(msg); }, fallback);
+  } else {
+    fallback();
+  }
+})();`;
+
+export const SECTION_COLLECTOR_BOOKMARKLET = toBookmarklet(SECTION_COLLECTOR_SCRIPT);
+
+/**
+ * Copiador de Seções: executado na página do curso de ORIGEM.
+ * Lê a seção de origem (nome/descrição e recursos) e recria em cada curso destino,
+ * criando a seção no destino se ela ainda não existir.
+ */
+export function generateSectionCopierConsoleScript(courseIds, sourceSection, targetSection, { copyName = true, copyModules = true } = {}) {
+  const cfg = JSON.stringify({
+    courseIds: courseIds.map(String),
+    sourceSection: Number(sourceSection) || 0,
+    targetSection: Number(targetSection ?? sourceSection) || 0,
+    copyName: !!copyName,
+    copyModules: !!copyModules,
+  });
+
+  return String.raw`// Cacho's Tools - Copiador de Seções
+// Execute no console (F12) na página inicial do curso de ORIGEM (course/view.php?id=...).
+(async function() {
+  const CFG = ${cfg};
+  const BASE = location.origin;
+` + SECTION_DOM_HELPERS + String.raw`
+  function sectionDbId(el) {
+    const d = el.getAttribute('data-id');
+    if (d && /^\d+$/.test(d)) return d;
+    const a = el.querySelector('a[href*="editsection.php?id="]');
+    const m = a ? a.getAttribute('href').match(/editsection\.php\?id=(\d+)/) : null;
+    return m ? m[1] : null;
+  }
+  async function fetchDoc(url) {
+    const resp = await fetch(url, { credentials: 'same-origin' });
+    const html = await resp.text();
+    return { resp: resp, doc: new DOMParser().parseFromString(html, 'text/html') };
+  }
+  function isKept(key, keep) {
+    return keep.indexOf(key) !== -1 || key.indexOf('itemid') !== -1 || key.indexOf('_qf__') === 0;
+  }
+  function mergeForm(targetForm, sourceFd, keep) {
+    const fd = new FormData(targetForm);
+    targetForm.querySelectorAll('input[type="checkbox"][name]').forEach(function(cb) {
+      if (!isKept(cb.name, keep) && !sourceFd.has(cb.name)) fd.delete(cb.name);
+    });
+    const seen = new Set();
+    for (const pair of sourceFd.entries()) {
+      const key = pair[0];
+      const value = pair[1];
+      if (isKept(key, keep) || value instanceof File) continue;
+      if (!seen.has(key)) {
+        fd.delete(key);
+        seen.add(key);
+      }
+      fd.append(key, value);
+    }
+    return fd;
+  }
+  async function postForm(form, fd, pageUrl) {
+    const action = new URL(form.getAttribute('action') || pageUrl, pageUrl).href;
+    const resp = await fetch(action, { method: 'POST', body: fd, credentials: 'same-origin', redirect: 'follow' });
+    const html = await resp.text();
+    if (/\/course\/view\.php/.test(resp.url)) return { ok: true };
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    if (!doc.querySelector('form.mform')) return { ok: true };
+    const err = doc.querySelector('.invalid-feedback:not(:empty), .error:not(:empty), .alert-danger');
+    return { ok: false, error: err ? err.textContent.replace(/\s+/g, ' ').trim() : 'o formulário voltou com erros' };
+  }
+  function sleep(ms) { return new Promise(function(r) { setTimeout(r, ms); }); }
+
+  const srcCourseId = currentCourseId();
+  if (location.pathname.indexOf('/course/view.php') === -1 || !srcCourseId) {
+    alert('Abra a página inicial do curso de ORIGEM (course/view.php?id=...) e execute de novo.');
+    return;
+  }
+  const sesskey = (window.M && M.cfg && M.cfg.sesskey) || '';
+  const srcEl = listSections(document).get(CFG.sourceSection);
+  if (!srcEl) {
+    alert('A seção ' + CFG.sourceSection + ' não foi encontrada nesta página.');
+    return;
+  }
+  const srcName = sectionNameOf(srcEl, CFG.sourceSection);
+  const targets = CFG.courseIds.filter(function(id) { return id !== String(srcCourseId); });
+  if (targets.length === 0) {
+    alert('Nenhum curso de destino (o curso atual é ignorado).');
+    return;
+  }
+  if (!confirm('Copiar a seção ' + CFG.sourceSection + ' ("' + srcName + '") para a seção ' + CFG.targetSection + ' de ' + targets.length + ' curso(s)?')) return;
+
+  let srcSectionFd = null;
+  if (CFG.copyName) {
+    const srcDbId = sectionDbId(srcEl);
+    if (srcDbId) {
+      const r = await fetchDoc(BASE + '/course/editsection.php?id=' + srcDbId + '&sr=0');
+      const f = r.doc.querySelector('form.mform');
+      if (f) srcSectionFd = new FormData(f);
+    }
+    if (!srcSectionFd) console.warn('[Seções] Não consegui ler nome/descrição da seção de origem. Ative o "Modo de edição" e rode de novo para copiar o nome. Seguindo só com os recursos.');
+  }
+
+  const modules = [];
+  if (CFG.copyModules) {
+    const items = srcEl.querySelectorAll('li.activity[id^="module-"]');
+    for (const li of items) {
+      if (li.closest(SECTION_SELECTOR) !== srcEl) continue;
+      if (/\bmodtype_subsection\b/.test(li.className)) continue;
+      const cmid = (li.id.match(/^module-(\d+)$/) || [])[1];
+      if (!cmid) continue;
+      const r = await fetchDoc(BASE + '/course/modedit.php?update=' + cmid + '&return=0&sr=0');
+      const f = r.doc.querySelector('form.mform');
+      if (!f) {
+        console.warn('[Seções] Não consegui abrir o recurso ' + cmid + ' para edição. Pulando.');
+        continue;
+      }
+      const fd = new FormData(f);
+      const modulename = fd.get('modulename');
+      if (!modulename) continue;
+      modules.push({ cmid: cmid, modulename: String(modulename), name: String(fd.get('name') || modulename), fd: fd });
+    }
+    console.log('[Seções] ' + modules.length + ' recurso(s) lido(s) da seção de origem:', modules.map(function(m) { return m.modulename + ': ' + m.name; }));
+  }
+
+  const MOD_KEEP = ['course', 'coursemodule', 'section', 'module', 'modulename', 'instance', 'add', 'update', 'return', 'sr', 'sesskey', 'context', 'pageurl', 'submitbutton', 'submitbutton2', 'cancel', 'groupingid', 'gradecat', 'availabilityconditionsjson'];
+  const SEC_KEEP = ['id', 'sr', 'sesskey', 'submitbutton', 'cancel', 'availabilityconditionsjson'];
+  let okCourses = 0;
+  const failed = [];
+
+  for (let i = 0; i < targets.length; i++) {
+    const cid = targets[i];
+    const tag = '[' + (i + 1) + '/' + targets.length + '] Curso ' + cid;
+    let problems = 0;
+    try {
+      let page = await fetchDoc(BASE + '/course/view.php?id=' + cid);
+      let sections = listSections(page.doc);
+      if (sections.size === 0) throw new Error('não consegui ler as seções (sem acesso?)');
+
+      if (!sections.has(CFG.targetSection)) {
+        const max = Math.max.apply(null, Array.from(sections.keys()));
+        const missing = CFG.targetSection - max;
+        if (missing <= 0 || !sesskey) throw new Error('a seção ' + CFG.targetSection + ' não existe e não consegui criá-la');
+        console.log(tag + ': criando ' + missing + ' seção(ões) no fim do curso...');
+        await fetch(BASE + '/course/changenumsections.php?courseid=' + cid + '&insertsection=0&numsections=' + missing + '&sectionreturn=0&sesskey=' + sesskey, { credentials: 'same-origin' });
+        page = await fetchDoc(BASE + '/course/view.php?id=' + cid);
+        sections = listSections(page.doc);
+        if (!sections.has(CFG.targetSection)) throw new Error('não foi possível criar a seção ' + CFG.targetSection);
+      }
+      const targetEl = sections.get(CFG.targetSection);
+
+      if (srcSectionFd) {
+        const dbid = sectionDbId(targetEl);
+        if (!dbid) {
+          console.warn(tag + ': não identifiquei a seção para renomear (ative o "Modo de edição").');
+          problems++;
+        } else {
+          const url = BASE + '/course/editsection.php?id=' + dbid + '&sr=0';
+          const r = await fetchDoc(url);
+          const f = r.doc.querySelector('form.mform');
+          if (!f) {
+            console.error(tag + ': ❌ formulário da seção não encontrado.');
+            problems++;
+          } else {
+            const fd = mergeForm(f, srcSectionFd, SEC_KEEP);
+            fd.set('submitbutton', 'Salvar mudanças');
+            const res = await postForm(f, fd, url);
+            if (res.ok) console.log(tag + ': ✅ nome/descrição da seção atualizados.');
+            else { console.error(tag + ': ❌ seção: ' + res.error); problems++; }
+          }
+        }
+      }
+
+      for (const mod of modules) {
+        const url = BASE + '/course/modedit.php?add=' + encodeURIComponent(mod.modulename) + '&type=&course=' + cid + '&section=' + CFG.targetSection + '&return=0&sr=0';
+        const r = await fetchDoc(url);
+        const f = r.doc.querySelector('form.mform');
+        if (!f) {
+          console.error(tag + ': ❌ formulário de "' + mod.name + '" não encontrado.');
+          problems++;
+          continue;
+        }
+        const fd = mergeForm(f, mod.fd, MOD_KEEP);
+        fd.set('section', String(CFG.targetSection));
+        fd.delete('submitbutton');
+        fd.set('submitbutton2', 'Salvar e voltar ao curso');
+        const res = await postForm(f, fd, url);
+        if (res.ok) console.log(tag + ': ✅ ' + mod.modulename + ' "' + mod.name + '"');
+        else { console.error(tag + ': ❌ ' + mod.modulename + ' "' + mod.name + '": ' + res.error); problems++; }
+        await sleep(300);
+      }
+    } catch (err) {
+      console.error(tag + ': ❌ ' + err.message);
+      problems++;
+    }
+    if (problems === 0) okCourses++;
+    else failed.push(cid);
+    if (i < targets.length - 1) await sleep(500);
+  }
+
+  const msg = 'Cópia de seção concluída!\n\n✅ Cursos sem erros: ' + okCourses + ' de ' + targets.length
+    + (failed.length ? '\n❌ Cursos com problemas: ' + failed.join(', ') + '\n(veja os detalhes no console)' : '');
+  console.log('[Seções] ' + msg.replace(/\n+/g, ' | '));
+  alert(msg);
+})();`;
+}
+
+export function generateSectionCopierBookmarklet(courseIds, sourceSection, targetSection, opts) {
+  return toBookmarklet(generateSectionCopierConsoleScript(courseIds, sourceSection, targetSection, opts));
 }
 
 // ============================================

@@ -98,6 +98,16 @@ const NAV_GROUPS = [
           </svg>
         ),
         gradient: 'from-amber-500 to-yellow-500',
+      },
+      {
+        href: '/copiador-secoes',
+        label: 'Copiador de Seções',
+        icon: (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="12 2 2 7 12 12 22 7 12 2" /><polyline points="2 17 12 22 22 17" /><polyline points="2 12 12 17 22 12" />
+          </svg>
+        ),
+        gradient: 'from-orange-500 to-amber-500',
       }
     ]
   },
