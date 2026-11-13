@@ -4,16 +4,18 @@ import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { useMobile } from '@/contexts/MobileContext';
 import { useApp } from '@/contexts/AppContext';
 import { useGrading } from '@/contexts/GradingContext';
-import { evaluateMobileWithAI, isAIAvailable } from '@/utils/aiClient';
+import { evaluateMobileWithAI, analyzeMobileIntegrity, isAIAvailable } from '@/utils/aiClient';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import ReactMarkdown from 'react-markdown';
 import sdk from '@stackblitz/sdk';
 import GradingFields from './GradingFields';
+import AIProviderSelect from './AIProviderSelect';
 
 const TABS = [
   { id: 'project', label: 'Projeto' },
   { id: 'plagiarism', label: 'Plágio' },
+  { id: 'ai', label: 'Análise IA' },
 ];
 
 const CODE_STYLE = {
@@ -222,6 +224,7 @@ export default function MobileDetailModal() {
   const {
     selectedMobileStudent, setSelectedMobileStudent,
     mobileStudents, mobileAiEvaluations, addMobileAiEvaluation,
+    mobileAiIntegrity, addMobileAiIntegrity,
     mobilePlagiarism,
   } = useMobile();
   const { aiEnabled } = useApp();
@@ -232,6 +235,8 @@ export default function MobileDetailModal() {
   const [aiError, setAiError] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState('ai'); // 'ai' | 'errors'
+  const [integrityLoading, setIntegrityLoading] = useState(null); // nome do aluno em análise
+  const [integrityErrors, setIntegrityErrors] = useState({});
   const vmRef = useRef(null);
 
   const project = useMemo(
@@ -300,6 +305,27 @@ export default function MobileDetailModal() {
     }
   }, [drawerOpen, drawerTab, aiEnabled, selectedMobileStudent, mobileAiEvaluations, aiLoading, handleAiEvaluate]);
 
+  // Análise de integridade (código de IA + plágio) — somente leitura
+  const handleIntegrity = useCallback(async () => {
+    if (!selectedMobileStudent) return;
+    const name = selectedMobileStudent.name;
+    setIntegrityLoading(name);
+    setIntegrityErrors(prev => ({ ...prev, [name]: null }));
+    try {
+      const result = await analyzeMobileIntegrity({
+        studentName: name,
+        files: selectedMobileStudent.files,
+        plagiarismPairs: mobilePlagiarism.filter(r => r.studentA === name || r.studentB === name),
+        students: mobileStudents,
+      });
+      addMobileAiIntegrity(name, result);
+    } catch (err) {
+      setIntegrityErrors(prev => ({ ...prev, [name]: err.message }));
+    } finally {
+      setIntegrityLoading(cur => (cur === name ? null : cur));
+    }
+  }, [selectedMobileStudent, mobilePlagiarism, mobileStudents, addMobileAiIntegrity]);
+
   // Open a student file (path as reported by the AI) inside the StackBlitz editor
   const openInEditor = useCallback((relativePath) => {
     setActiveTab('project');
@@ -327,6 +353,9 @@ export default function MobileDetailModal() {
   const errorCount = aiResult?.errors?.filter(e => e.severity === 'error')?.length || 0;
   const warningCount = aiResult?.errors?.filter(e => e.severity === 'warning')?.length || 0;
   const suspectCount = myPlagResults.filter(r => r.isSuspect).length;
+  const integrity = mobileAiIntegrity[s.name];
+  const integrityFlag = integrity && (['alta', 'media'].includes(integrity.ia.probabilidade) || ['alta', 'media'].includes(integrity.plagio.probabilidade));
+  const visibleTabs = TABS.filter(t => t.id !== 'ai' || isAIAvailable());
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[200] flex items-center justify-center gap-3 p-6 animate-[fadeIn_.2s_ease]"
@@ -367,7 +396,7 @@ export default function MobileDetailModal() {
 
         {/* Tabs + Error/Warning chips + drawer toggle */}
         <div className="flex items-center gap-6 px-5 mt-2 border-b border-slate-200 dark:border-slate-800">
-          {TABS.map(t => {
+          {visibleTabs.map(t => {
             const isActive = activeTab === t.id;
             return (
               <button key={t.id} role="tab"
@@ -379,6 +408,9 @@ export default function MobileDetailModal() {
                 onClick={() => setActiveTab(t.id)}>
                 {t.id === 'plagiarism' && suspectCount > 0 && (
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                )}
+                {t.id === 'ai' && integrityFlag && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
                 )}
                 {t.label}
               </button>
@@ -439,6 +471,24 @@ export default function MobileDetailModal() {
                 const other = mobileStudents.find(st => st.name === name);
                 if (other) setSelectedMobileStudent(other);
               }}
+            />
+          )}
+
+          {/* ─── AI analysis tab ─── */}
+          {activeTab === 'ai' && (
+            <MobileAiTab
+              student={s}
+              integrity={integrity}
+              loading={integrityLoading === s.name}
+              error={integrityErrors[s.name]}
+              onAnalyze={handleIntegrity}
+              evaluation={aiResult}
+              evalLoading={aiLoading}
+              evalError={aiError}
+              onEvaluate={handleAiEvaluate}
+              onUseGrade={(nota) => setGrade(s.name, nota)}
+              onOpenFile={openInEditor}
+              onOpenPlagiarism={() => setActiveTab('plagiarism')}
             />
           )}
 
@@ -740,6 +790,189 @@ function MobilePlagiarismTab({ student, results, students, onOpenStudent }) {
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+// ─── AI analysis sub-component (integridade + avaliação) ───
+const PROB_STYLE = {
+  alta: { label: 'Alta', cls: 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-900/50 dark:text-rose-300 dark:border-rose-700' },
+  media: { label: 'Média', cls: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/50 dark:text-amber-300 dark:border-amber-700' },
+  baixa: { label: 'Baixa', cls: 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-900/50 dark:text-sky-300 dark:border-sky-700' },
+  improvavel: { label: 'Improvável', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/50 dark:text-emerald-300 dark:border-emerald-700' },
+  sem_dados: { label: 'Sem dados', cls: 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700' },
+};
+
+function ProbBadge({ value }) {
+  const st = PROB_STYLE[value] || PROB_STYLE.sem_dados;
+  return <span className={`px-2 py-0.5 rounded text-xs font-bold border ${st.cls}`}>{st.label}</span>;
+}
+
+function MobileAiTab({
+  student, integrity, loading, error, onAnalyze,
+  evaluation, evalLoading, evalError, onEvaluate, onUseGrade,
+  onOpenFile, onOpenPlagiarism,
+}) {
+  return (
+    <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-6">
+      {/* Barra de ações */}
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/50 px-3 py-1.5 rounded-lg">
+          🔒 Somente leitura: a IA só lê o código e não altera nada do que o aluno entregou.
+        </div>
+        <div className="ml-auto flex items-center gap-3">
+          <AIProviderSelect />
+          <button
+            className="px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-sm font-bold transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            onClick={onAnalyze}
+            disabled={loading}
+          >
+            {loading ? 'Analisando...' : integrity ? '↻ Analisar de novo' : '🔎 Analisar plágio e uso de IA'}
+          </button>
+        </div>
+      </div>
+
+      {loading && (
+        <div className="flex items-center gap-4 py-6 justify-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-violet-600"></div>
+          <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Lendo o projeto de {student.name}... (pode levar até 1 minuto)</p>
+        </div>
+      )}
+
+      {error && !loading && (
+        <div className="p-4 bg-rose-50 dark:bg-rose-900/30 text-rose-800 dark:text-rose-300 rounded-xl border border-rose-200 dark:border-rose-800/50 text-sm font-semibold">
+          {error}
+        </div>
+      )}
+
+      {!integrity && !loading && !error && (
+        <div className="flex flex-col items-center gap-2 py-8 text-slate-400 dark:text-slate-500 text-center">
+          <span className="text-3xl">🔎</span>
+          <p className="text-sm font-medium max-w-md">
+            A IA procura indícios de código gerado por IA e compara o projeto com os colegas apontados na aba Plágio.
+            O resultado é um indício para você revisar, não uma prova.
+          </p>
+        </div>
+      )}
+
+      {integrity && !loading && (
+        <>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Código gerado por IA */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-bold text-slate-800 dark:text-slate-100">🤖 Código gerado por IA</h3>
+                <ProbBadge value={integrity.ia.probabilidade} />
+              </div>
+              <div>
+                <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
+                  <span>Índice estimado</span><span className="font-bold">{integrity.ia.indice}/100</span>
+                </div>
+                <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${integrity.ia.indice >= 70 ? 'bg-rose-500' : integrity.ia.indice >= 40 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                    style={{ width: `${integrity.ia.indice}%` }}
+                  />
+                </div>
+              </div>
+              {integrity.ia.resumo && <p className="text-sm text-slate-600 dark:text-slate-300">{integrity.ia.resumo}</p>}
+              {integrity.ia.evidencias.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Evidências (clique para abrir o arquivo)</span>
+                  {integrity.ia.evidencias.map((ev, i) => (
+                    <button
+                      key={i}
+                      className="text-left p-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-violet-300 dark:hover:border-violet-700 hover:bg-violet-50/50 dark:hover:bg-violet-900/10 transition-colors"
+                      onClick={() => onOpenFile(ev.arquivo)}
+                    >
+                      <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">{ev.arquivo || '?'}</span>
+                        {ev.linha && <span>linha {ev.linha}</span>}
+                      </div>
+                      {ev.trecho && <code className="block mt-1.5 text-xs font-mono text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 px-2 py-1 rounded truncate">{ev.trecho}</code>}
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5">{ev.motivo}</p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Plágio */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-bold text-slate-800 dark:text-slate-100">👥 Plágio entre colegas</h3>
+                <ProbBadge value={integrity.plagio.probabilidade} />
+              </div>
+              {integrity.plagio.resumo && <p className="text-sm text-slate-600 dark:text-slate-300">{integrity.plagio.resumo}</p>}
+              {integrity.plagio.evidencias.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  {integrity.plagio.evidencias.map((ev, i) => (
+                    <div key={i} className="p-3 rounded-lg border border-slate-200 dark:border-slate-700">
+                      <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 flex-wrap">
+                        <strong className="text-slate-700 dark:text-slate-200">{ev.outroAluno}</strong>
+                        {ev.arquivo && <span className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">{ev.arquivo}</span>}
+                        {ev.arquivoOutro && <><span>↔</span><span className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">{ev.arquivoOutro}</span></>}
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5">{ev.motivo}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <button className="self-start text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline" onClick={onOpenPlagiarism}>
+                Ver comparação lado a lado na aba Plágio →
+              </button>
+            </div>
+          </div>
+
+          {integrity.conclusao && (
+            <div className="p-4 rounded-xl bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800/50 text-sm text-violet-900 dark:text-violet-200">
+              <strong>Conclusão da IA:</strong> {integrity.conclusao}
+            </div>
+          )}
+
+          <p className="text-[11px] text-slate-400 dark:text-slate-500">
+            Analisados: {integrity.arquivosAnalisados.join(', ')}
+            {integrity.arquivosOmitidos > 0 && ` (+${integrity.arquivosOmitidos} omitidos por tamanho)`}
+          </p>
+        </>
+      )}
+
+      {/* Avaliação do projeto (nota + feedback) */}
+      <div className="border-t border-slate-200 dark:border-slate-800 pt-6 flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="font-bold text-slate-800 dark:text-slate-100">📝 Avaliação do projeto</h3>
+          {!evaluation && (
+            <button
+              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold disabled:opacity-50"
+              onClick={onEvaluate}
+              disabled={evalLoading}
+            >
+              {evalLoading ? 'Avaliando...' : 'Gerar nota e feedback'}
+            </button>
+          )}
+        </div>
+        {evalError && <p className="text-sm text-rose-600 dark:text-rose-400">{evalError}</p>}
+        {evaluation && (
+          <div className="flex gap-4 flex-col md:flex-row">
+            {evaluation.nota != null && (
+              <div className="bg-gradient-to-r from-violet-500/10 to-fuchsia-500/10 border border-violet-200 dark:border-violet-800/50 rounded-xl p-4 shrink-0 flex items-center gap-4 self-start">
+                <div className="w-14 h-14 rounded-full bg-violet-100 dark:bg-violet-900/50 text-violet-600 dark:text-violet-400 flex items-center justify-center text-xl font-black">
+                  {evaluation.nota}
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-slate-800 dark:text-slate-200">Nota da IA</div>
+                  <button className="text-xs text-violet-600 dark:text-violet-400 font-bold mt-1" onClick={() => onUseGrade(evaluation.nota)}>
+                    Usar nota →
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className="flex-1 min-w-0 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-sm leading-relaxed prose prose-sm dark:prose-invert max-w-none">
+              <ReactMarkdown>{evaluation.feedback}</ReactMarkdown>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

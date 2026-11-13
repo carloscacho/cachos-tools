@@ -113,13 +113,13 @@ export default function ColetorNotasPage() {
   const downloadCSV = () => {
     if (!grades) return;
     
-    let csv = grades.headers.join(';') + '\\n';
+    let csv = grades.headers.join(';') + '\n';
     grades.data.forEach(row => {
       const escapedRow = row.map(cell => {
-        let text = cell.replace(/"/g, '""');
+        let text = String(cell ?? '').replace(/"/g, '""');
         return `"${text}"`;
       });
-      csv += escapedRow.join(';') + '\\n';
+      csv += escapedRow.join(';') + '\n';
     });
 
     const blob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csv], { type: 'text/csv;charset=utf-8;' });

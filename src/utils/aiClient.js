@@ -1,36 +1,67 @@
 /**
- * Integração de IA via OmniRoute
+ * Integração de IA
  * ─────────────────────────────────────────────────────────────
  * As chamadas passam pela Route Handler /api/ai, que repassa ao
- * OmniRoute (gateway local). A chave nunca chega ao navegador.
- * Usado para:
+ * Claude Code local (assinatura) ou ao OmniRoute. Nenhuma credencial
+ * chega ao navegador. Usado para:
  *  1. Avaliação detalhada de trabalhos HTML/CSS/JS e React
  *  2. Avaliação visual de prints
  *  3. Verificação de plágio com IA
+ *  4. Análise de integridade (código gerado por IA + plágio) — somente leitura
  */
 
 /**
- * Nome do modelo exibido na interface (definido em next.config.mjs).
+ * Nome do provedor padrão exibido na interface (definido em next.config.mjs).
  */
-export const AI_MODEL_LABEL = `OmniRoute (${process.env.AI_MODEL_LABEL || 'auto'})`;
+export const AI_MODEL_LABEL = process.env.AI_MODEL_LABEL || 'IA';
 
 /**
- * Verifica se a IA está configurada (OMNIROUTE_API_KEY presente no servidor).
+ * Verifica se a IA está habilitada no servidor.
  */
 export function isAIAvailable() {
   return process.env.AI_ENABLED === '1';
 }
 
+// ─── Provedor escolhido pelo usuário (vale para todos os avaliadores) ───
+const PROVIDER_KEY = 'cachos_ai_provider';
+export const AI_PROVIDER_EVENT = 'cachos-ai-provider-changed';
+
+/** @returns {'claude'|'omniroute'|''} '' = padrão do servidor */
+export function getAIProvider() {
+  try {
+    return window.localStorage.getItem(PROVIDER_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAIProvider(provider) {
+  try {
+    if (provider) window.localStorage.setItem(PROVIDER_KEY, provider);
+    else window.localStorage.removeItem(PROVIDER_KEY);
+  } catch { /* ignore */ }
+  window.dispatchEvent(new Event(AI_PROVIDER_EVENT));
+}
+
+/** Provedores disponíveis no servidor. */
+export async function fetchAIProviders() {
+  const response = await fetch('/api/ai');
+  if (!response.ok) throw new Error('Não foi possível consultar os provedores de IA');
+  return response.json();
+}
+
 /**
- * Envia uma lista de parts ao OmniRoute via /api/ai.
+ * Envia uma lista de parts à IA via /api/ai.
  * @param {Array<{text: string}|{image: string}>} parts - Texto ou imagem (data URL)
+ * @param {{ system?: string }} [options]
  * @returns {Promise<string>}
  */
-async function callAI(parts) {
+async function callAI(parts, { system } = {}) {
+  const provider = typeof window !== 'undefined' ? getAIProvider() : '';
   const response = await fetch('/api/ai', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ parts }),
+    body: JSON.stringify({ parts, system, provider: provider || undefined }),
   });
 
   const data = await response.json().catch(() => ({}));
@@ -356,5 +387,143 @@ Mantenha o feedback conciso (máximo 400 palavras).`;
   }
 
   return { nota, feedback, errors };
+}
+
+// ─── Análise de integridade (IA + plágio) ───────────────────────────────
+
+const READ_ONLY_SYSTEM = 'Você é um assistente que ajuda professores de programação a analisar trabalhos entregues por alunos. '
+  + 'Você NUNCA reescreve, corrige, completa ou gera código, e não sugere alterações no trabalho: apenas analisa o que foi entregue e cita trechos que já existem. '
+  + 'Responda em português do Brasil.';
+
+const CODE_FILE = /\.(jsx?|tsx?|css|html?|json)$/i;
+const SKIP_FILE = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|vite\.config\.[jt]s|eslint\.config\.[jt]s|\.eslintrc[^/]*)$/i;
+
+/** Prefixa linhas com número para que a IA consiga citar "arquivo:linha". */
+function numberLines(content, maxChars) {
+  const text = content.length > maxChars ? content.slice(0, maxChars) + '\n/* ...arquivo truncado... */' : content;
+  return text.split('\n').map((l, i) => `${String(i + 1).padStart(3, ' ')}| ${l}`).join('\n');
+}
+
+function buildProjectContext(files, { maxChars = 40000, maxPerFile = 8000 } = {}) {
+  const priority = ['app', 'component', 'style', 'util', 'config', 'other'];
+  const code = files
+    .filter(f => !f.isBinary && CODE_FILE.test(f.relativePath) && !SKIP_FILE.test(f.relativePath))
+    .sort((a, b) => priority.indexOf(a.type) - priority.indexOf(b.type));
+
+  let out = '';
+  const included = [];
+  for (const f of code) {
+    if (out.length >= maxChars) break;
+    const budget = Math.min(maxPerFile, maxChars - out.length);
+    if (budget < 400) break;
+    out += `\n### ${f.relativePath}\n\`\`\`\n${numberLines(f.content || '', budget)}\n\`\`\`\n`;
+    included.push(f.relativePath);
+  }
+  const omitted = code.length - included.length;
+  return { text: out, included, omitted };
+}
+
+/** Extrai o primeiro objeto JSON de uma resposta (tolera ```json ... ```). */
+function extractJson(text) {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end <= start) throw new Error('A IA não devolveu JSON. Tente novamente.');
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+const PROBS = ['alta', 'media', 'baixa', 'improvavel', 'sem_dados'];
+function normProb(value, fallback = 'sem_dados') {
+  const v = String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '_');
+  return PROBS.includes(v) ? v : fallback;
+}
+
+/**
+ * Analisa um projeto React de aluno procurando indícios de código gerado por IA
+ * e de plágio (comparando com trechos de colegas apontados pela detecção automática).
+ * Somente leitura: a IA recebe o código como texto e não altera nada.
+ *
+ * @param {object} options
+ * @param {string} options.studentName
+ * @param {Array} options.files - arquivos do aluno
+ * @param {Array} [options.plagiarismPairs] - resultados de detectCodePlagiarism envolvendo o aluno
+ * @param {Array} [options.students] - todos os alunos (para buscar o código dos colegas)
+ */
+export async function analyzeMobileIntegrity({ studentName, files, plagiarismPairs = [], students = [] }) {
+  const project = buildProjectContext(files);
+  if (project.included.length === 0) throw new Error('Nenhum arquivo de código para analisar neste projeto.');
+
+  // Trechos dos colegas mais parecidos (até 3 colegas, 2 arquivos cada)
+  const peers = [...plagiarismPairs].sort((a, b) => b.similarity - a.similarity).slice(0, 3);
+  let peerText = '';
+  for (const pair of peers) {
+    const isA = pair.studentA === studentName;
+    const otherName = isA ? pair.studentB : pair.studentA;
+    const other = students.find(s => s.name === otherName);
+    if (!other) continue;
+    const matches = [...(pair.identicalFiles || []).map(m => ({ ...m, similarity: 100 })), ...(pair.fileMatches || [])]
+      .slice(0, 2);
+    peerText += `\n## Colega "${otherName}" — similaridade automática ${pair.similarity}%${pair.isSuspect ? ' (marcado como suspeito)' : ''}\n`;
+    for (const m of matches) {
+      const theirPath = isA ? m.fileB : m.fileA;
+      const myPath = isA ? m.fileA : m.fileB;
+      const content = other.files.find(f => f.relativePath === theirPath)?.content || '';
+      peerText += `\n### ${theirPath} (parecido com ${myPath} do aluno, ${m.similarity}%)\n\`\`\`\n${numberLines(content, 3500)}\n\`\`\`\n`;
+    }
+  }
+
+  const prompt = `Analise a INTEGRIDADE do projeto React (Vite) entregue pelo aluno "${studentName}".
+Turma de curso técnico/iniciante. Código passado em aula e o template padrão do Vite são comuns a todos e NÃO contam como indício.
+
+## Código do aluno (linhas numeradas)
+${project.text}
+${project.omitted > 0 ? `\n(${project.omitted} arquivo(s) de código omitidos por tamanho)\n` : ''}
+${peerText ? `\n# Trechos de colegas com código parecido (detecção automática)\n${peerText}` : '\n(Nenhum colega com código parecido foi apontado pela detecção automática.)\n'}
+
+## Tarefa 1 — Indícios de código gerado por IA
+Procure sinais como: comentários muito didáticos ou explicando o óbvio; JSDoc/documentação em tudo; emojis em comentários ou console.log; recursos avançados incompatíveis com a turma; tratamento de erros e validações elaboradas sem necessidade; nomes e estrutura "perfeitos demais"; inconsistência forte de estilo entre arquivos (partes iniciantes e partes avançadas); textos e dados de exemplo típicos de IA. Nada disso é prova: estime a probabilidade.
+
+## Tarefa 2 — Plágio
+Compare com os trechos dos colegas (se houver). Indícios fortes: mesmos erros ou bugs, mesmos nomes incomuns, mesmos comentários, mesma ordem de código, diferenças só cosméticas (variáveis renomeadas, espaços). Se não houver trechos de colegas, use "sem_dados".
+
+## Regras
+- NÃO reescreva, corrija ou sugira código. Apenas cite trechos que já existem (até 120 caracteres).
+- Use os números de linha mostrados à esquerda.
+
+Responda SOMENTE com JSON válido, sem markdown, exatamente neste formato:
+{"ia":{"probabilidade":"alta|media|baixa|improvavel","indice":0,"resumo":"","evidencias":[{"arquivo":"","linha":0,"trecho":"","motivo":""}]},"plagio":{"probabilidade":"alta|media|baixa|improvavel|sem_dados","resumo":"","evidencias":[{"outroAluno":"","arquivo":"","arquivoOutro":"","motivo":""}]},"conclusao":""}
+"indice" vai de 0 (certamente humano) a 100 (certamente IA). Máximo de 6 evidências por tarefa.`;
+
+  const raw = await callAI([{ text: prompt }], { system: READ_ONLY_SYSTEM });
+  const data = extractJson(raw);
+
+  const ia = data.ia || {};
+  const plagio = data.plagio || {};
+  return {
+    ia: {
+      probabilidade: normProb(ia.probabilidade, 'baixa'),
+      indice: Math.max(0, Math.min(100, parseInt(ia.indice, 10) || 0)),
+      resumo: String(ia.resumo || ''),
+      evidencias: Array.isArray(ia.evidencias) ? ia.evidencias.slice(0, 8).map(e => ({
+        arquivo: String(e.arquivo || ''),
+        linha: Number.isFinite(Number(e.linha)) && Number(e.linha) > 0 ? Number(e.linha) : null,
+        trecho: String(e.trecho || ''),
+        motivo: String(e.motivo || ''),
+      })) : [],
+    },
+    plagio: {
+      probabilidade: normProb(plagio.probabilidade, peerText ? 'baixa' : 'sem_dados'),
+      resumo: String(plagio.resumo || ''),
+      evidencias: Array.isArray(plagio.evidencias) ? plagio.evidencias.slice(0, 8).map(e => ({
+        outroAluno: String(e.outroAluno || ''),
+        arquivo: String(e.arquivo || ''),
+        arquivoOutro: String(e.arquivoOutro || ''),
+        motivo: String(e.motivo || ''),
+      })) : [],
+    },
+    conclusao: String(data.conclusao || ''),
+    arquivosAnalisados: project.included,
+    arquivosOmitidos: project.omitted,
+    analisadoEm: new Date().toISOString(),
+  };
 }
 

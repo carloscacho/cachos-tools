@@ -41,7 +41,7 @@ export default function PreenchedorNotasAcademicoPage() {
         const cols = row.split(';');
         if (cols.length >= 2) {
           const name = cols[0].trim().toUpperCase();
-          const grade = cols[1].trim().replace(',', '.'); // Ensure dot notation for numbers
+          const grade = cols[1].trim().replace('.', ','); // O Acadêmico usa vírgula decimal
           if (name && grade !== '') {
             gradesData[name] = grade;
           }

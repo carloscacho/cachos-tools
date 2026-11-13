@@ -151,13 +151,15 @@ export default function AvaliadorContent({ mode = 'code' }) {
     <>
       <PageHeader title={getPageTitle()} subtitle={getPageSubtitle()}>
         <div className="flex items-center gap-3">
+          {(mode === 'code' || mode === 'mobile') && (
+            <label className="flex items-center gap-2 cursor-pointer group" title="Mostra a avaliação por IA (nota e feedback) ao abrir cada aluno">
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider group-hover:text-slate-700 dark:group-hover:text-slate-300 transition-colors">IA</span>
+              <input type="checkbox" className="appearance-none w-8 h-4 bg-slate-300 dark:bg-slate-700 rounded-full checked:bg-violet-500 relative cursor-pointer after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all checked:after:translate-x-4 shadow-inner" checked={aiEnabled} onChange={() => setAiEnabled(!aiEnabled)} />
+            </label>
+          )}
+
           {mode === 'code' && (
             <>
-              <label className="flex items-center gap-2 cursor-pointer group">
-                <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider group-hover:text-slate-700 dark:group-hover:text-slate-300 transition-colors">IA</span>
-                <input type="checkbox" className="appearance-none w-8 h-4 bg-slate-300 dark:bg-slate-700 rounded-full checked:bg-violet-500 relative cursor-pointer after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all checked:after:translate-x-4 shadow-inner" checked={aiEnabled} onChange={() => setAiEnabled(!aiEnabled)} />
-              </label>
-              
               <label className="flex items-center gap-2 cursor-pointer border-l border-slate-200 dark:border-slate-800 pl-4 ml-1 group">
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider group-hover:text-slate-700 dark:group-hover:text-slate-300 transition-colors">Usar Gabarito</span>
                 <input type="checkbox" className="appearance-none w-8 h-4 bg-slate-300 dark:bg-slate-700 rounded-full checked:bg-emerald-500 relative cursor-pointer after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all checked:after:translate-x-4 shadow-inner" checked={useGabarito} onChange={() => setUseGabarito(!useGabarito)} />

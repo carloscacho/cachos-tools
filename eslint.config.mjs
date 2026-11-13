@@ -10,6 +10,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Extensão do Chrome: JS puro, fora do app Next.
+    "extension/**",
   ]),
 ]);
 
